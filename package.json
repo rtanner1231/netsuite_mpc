@@ -13,9 +13,28 @@
   "engines": {
     "node": ">=20.0.0"
   },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rtanner1231/netsuite_mpc.git"
+  },
+  "homepage": "https://github.com/rtanner1231/netsuite_mpc#readme",
+  "bugs": {
+    "url": "https://github.com/rtanner1231/netsuite_mpc/issues"
+  },
+  "keywords": [
+    "netsuite",
+    "mcp",
+    "model-context-protocol",
+    "suitescript",
+    "suiteql",
+    "suitecloud",
+    "sdf"
+  ],
   "type": "module",
   "scripts": {
-    "build": "tsc",
+    "clean": "node -e \"require('fs').rmSync('build', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc",
     "start": "node build/index.js",
     "dev": "tsc --watch",
     "prepublishOnly": "npm run build"
