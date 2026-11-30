@@ -85,6 +85,7 @@ export interface EnvironmentConfig {
 export interface ActiveState {
     environment: string | null;
     profile: string;
+    lastProfileByEnvironment: Record<string, string>;
 }
 
 const KNOWN_CATEGORY_IDS = new Set(TOOL_CATEGORIES.map(c => c.id));
@@ -363,6 +364,22 @@ export const resolveEnvironmentProfile = (
     };
 };
 
+export const normalizeLastProfileMap = (
+    rawMap?: unknown
+): Record<string, string> => {
+    const result: Record<string, string> = {};
+    if (rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)) {
+        for (const [envKeyRaw, profValRaw] of Object.entries(rawMap as Record<string, unknown>)) {
+            const envKey = typeof envKeyRaw === "string" ? envKeyRaw.trim() : "";
+            const profVal = typeof profValRaw === "string" ? profValRaw.trim() : "";
+            if (envKey && profVal) {
+                result[envKey] = profVal;
+            }
+        }
+    }
+    return result;
+};
+
 export const getActiveStateOrNull = async (): Promise<ActiveState> => {
     try {
         const fileData = await fs.readFile(CONFIG_PATH, "utf-8");
@@ -376,11 +393,15 @@ export const getActiveStateOrNull = async (): Promise<ActiveState> => {
             typeof configData?.profile === "string" && configData.profile.trim() !== ""
                 ? configData.profile.trim()
                 : DEFAULT_PROFILE_NAME;
+        const lastProfileByEnvironment = normalizeLastProfileMap(configData?.lastProfileByEnvironment);
+        if (environment) {
+            lastProfileByEnvironment[environment] = profile;
+        }
 
-        return { environment, profile };
+        return { environment, profile, lastProfileByEnvironment };
     } catch (error: any) {
         if (error.code === "ENOENT") {
-            return { environment: null, profile: DEFAULT_PROFILE_NAME };
+            return { environment: null, profile: DEFAULT_PROFILE_NAME, lastProfileByEnvironment: {} };
         }
         throw new Error(`Failed to read state.json: ${error.message}`);
     }
@@ -483,6 +504,11 @@ export const setActiveEnvironment = async (
     }
 
     const profiles = targetEnvConfig.profiles || { [DEFAULT_PROFILE_NAME]: createDefaultProfileConfig() };
+    const lastProfileMap = normalizeLastProfileMap(existingState.lastProfileByEnvironment);
+    if (previousEnvironment) {
+        lastProfileMap[previousEnvironment] = previousProfile;
+    }
+
     let targetProfile: string;
 
     if (typeof profile === "string" && profile.trim() !== "") {
@@ -494,16 +520,22 @@ export const setActiveEnvironment = async (
             );
         }
     } else if (targetEnvironment !== previousEnvironment) {
-        targetProfile = DEFAULT_PROFILE_NAME;
+        const rememberedProfile = lastProfileMap[targetEnvironment];
+        targetProfile = rememberedProfile && profiles[rememberedProfile]
+            ? rememberedProfile
+            : DEFAULT_PROFILE_NAME;
     } else {
         targetProfile = profiles[previousProfile] ? previousProfile : DEFAULT_PROFILE_NAME;
     }
+
+    lastProfileMap[targetEnvironment] = targetProfile;
 
     await fs.mkdir(MCP_DIR, { recursive: true });
     const updatedState = {
         ...existingState,
         environment: targetEnvironment,
-        profile: targetProfile
+        profile: targetProfile,
+        lastProfileByEnvironment: lastProfileMap
     };
     await fs.writeFile(CONFIG_PATH, JSON.stringify(updatedState, null, 2) + "\n", "utf-8");
 
@@ -541,7 +573,11 @@ export const getEnvironmentConfig = async (
         throw new Error(`Credentials for environment '${activeEnv}' not found in env.json`);
     }
 
-    const requestedProfile = profile ?? (environment && environment !== activeState.environment ? DEFAULT_PROFILE_NAME : activeState.profile);
+    const requestedProfile = profile ?? (
+        environment && environment !== activeState.environment
+            ? (activeState.lastProfileByEnvironment[environment] || DEFAULT_PROFILE_NAME)
+            : activeState.profile
+    );
     const { profileName, profile: resolvedProfile } = resolveEnvironmentProfile(config, requestedProfile);
 
     return {
@@ -792,7 +828,12 @@ export const saveAllEnvironments = async (environments: Record<string, Environme
 
 export const setOrClearActiveEnvironment = async (
     environment: string | null,
-    profile?: string | null
+    profile?: string | null,
+    options?: {
+        lastProfileOverrides?: Record<string, string>;
+        renamedEnvironments?: Array<{ from: string; to: string }>;
+        validEnvironments?: Record<string, EnvironmentConfig>;
+    }
 ): Promise<void> => {
     let existingState: Record<string, any> = {};
     let prevEnv: string | null = null;
@@ -816,19 +857,66 @@ export const setOrClearActiveEnvironment = async (
         }
     }
 
+    const lastProfileMap = normalizeLastProfileMap(existingState.lastProfileByEnvironment);
+    if (prevEnv) {
+        lastProfileMap[prevEnv] = prevProf;
+    }
+
+    if (Array.isArray(options?.renamedEnvironments)) {
+        for (const r of options.renamedEnvironments) {
+            const fromName = typeof r?.from === "string" ? r.from.trim() : "";
+            const toName = typeof r?.to === "string" ? r.to.trim() : "";
+            if (fromName && toName && fromName !== toName && lastProfileMap[fromName]) {
+                lastProfileMap[toName] = lastProfileMap[fromName];
+                delete lastProfileMap[fromName];
+            }
+        }
+    }
+
+    if (options?.lastProfileOverrides) {
+        const overrides = normalizeLastProfileMap(options.lastProfileOverrides);
+        for (const [eName, pName] of Object.entries(overrides)) {
+            lastProfileMap[eName] = pName;
+        }
+    }
+
     const nextEnv = environment && environment.trim() !== "" ? environment.trim() : "";
-    const nextProf =
-        typeof profile === "string" && profile.trim() !== ""
-            ? profile.trim()
-            : nextEnv && nextEnv === prevEnv
-                ? prevProf
-                : DEFAULT_PROFILE_NAME;
+    let nextProf: string;
+    if (typeof profile === "string" && profile.trim() !== "") {
+        nextProf = profile.trim();
+    } else if (nextEnv && nextEnv === prevEnv) {
+        nextProf = prevProf;
+    } else if (nextEnv && lastProfileMap[nextEnv]) {
+        nextProf = lastProfileMap[nextEnv];
+    } else {
+        nextProf = DEFAULT_PROFILE_NAME;
+    }
+
+    if (nextEnv) {
+        lastProfileMap[nextEnv] = nextProf;
+    }
+
+    if (options?.validEnvironments) {
+        for (const [eName, pName] of Object.entries({ ...lastProfileMap })) {
+            const envCfg = options.validEnvironments[eName];
+            if (!envCfg) {
+                delete lastProfileMap[eName];
+            } else if (envCfg.profiles && !envCfg.profiles[pName]) {
+                lastProfileMap[eName] = DEFAULT_PROFILE_NAME;
+            }
+        }
+        if (nextEnv && options.validEnvironments[nextEnv]?.profiles && !options.validEnvironments[nextEnv].profiles![nextProf]) {
+            nextProf = DEFAULT_PROFILE_NAME;
+            lastProfileMap[nextEnv] = nextProf;
+        }
+    }
 
     await fs.mkdir(MCP_DIR, { recursive: true });
     const updatedState = {
         ...existingState,
         environment: nextEnv,
-        profile: nextProf
+        profile: nextProf,
+        lastProfileByEnvironment: lastProfileMap
     };
     await fs.writeFile(CONFIG_PATH, JSON.stringify(updatedState, null, 2) + "\n", "utf-8");
 

@@ -110,13 +110,14 @@ export const notifySettingsClientsOfConfigChange = async (): Promise<void> => {
     try {
         const [configVersion, activeState] = await Promise.all([
             computeConfigVersionHash(),
-            getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME }))
+            getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME, lastProfileByEnvironment: {} }))
         ]);
         const payload = JSON.stringify({
             type: "config-changed",
             configVersion,
             activeEnvironment: activeState.environment,
             activeProfile: activeState.profile,
+            lastProfileByEnvironment: activeState.lastProfileByEnvironment,
             timestamp: Date.now()
         });
         for (const client of Array.from(sseClients)) {
@@ -806,7 +807,7 @@ const ensureSettingsServerRunning = async (
             if (req.method === "GET" && parsedUrl.pathname === "/api/ping") {
                 const [configVersion, activeState] = await Promise.all([
                     computeConfigVersionHash(),
-                    getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME }))
+                    getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME, lastProfileByEnvironment: {} }))
                 ]);
                 sendJson(res, 200, {
                     success: true,
@@ -814,6 +815,7 @@ const ensureSettingsServerRunning = async (
                     configVersion,
                     activeEnvironment: activeState.environment,
                     activeProfile: activeState.profile,
+                    lastProfileByEnvironment: activeState.lastProfileByEnvironment,
                     timestamp: Date.now()
                 });
                 return;
@@ -835,7 +837,7 @@ const ensureSettingsServerRunning = async (
                 });
                 const [configVersion, activeState] = await Promise.all([
                     computeConfigVersionHash(),
-                    getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME }))
+                    getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME, lastProfileByEnvironment: {} }))
                 ]);
                 res.write(
                     `data: ${JSON.stringify({
@@ -844,6 +846,7 @@ const ensureSettingsServerRunning = async (
                         configVersion,
                         activeEnvironment: activeState.environment,
                         activeProfile: activeState.profile,
+                        lastProfileByEnvironment: activeState.lastProfileByEnvironment,
                         timestamp: Date.now()
                     })}\n\n`
                 );
@@ -856,7 +859,7 @@ const ensureSettingsServerRunning = async (
 
             if (req.method === "GET" && parsedUrl.pathname === "/api/settings") {
                 const [activeState, environments, appConfig, configVersion] = await Promise.all([
-                    getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME })),
+                    getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME, lastProfileByEnvironment: {} })),
                     getAllEnvironmentsOrEmpty().catch(() => ({})),
                     getAppConfigOrEmpty().catch(() => ({})),
                     computeConfigVersionHash()
@@ -884,6 +887,7 @@ const ensureSettingsServerRunning = async (
                     configVersion,
                     activeEnvironment: activeState.environment,
                     activeProfile: activeState.profile,
+                    lastProfileByEnvironment: activeState.lastProfileByEnvironment,
                     environments,
                     oauth2StatusByEnv,
                     defaultOAuth2RedirectUri: `http://127.0.0.1:${DEFAULT_SETTINGS_PORT}/oauth2/callback`,
@@ -1422,10 +1426,17 @@ const ensureSettingsServerRunning = async (
                 const targetProfile =
                     typeof payload?.activeProfile === "string" && payload.activeProfile.trim() !== ""
                         ? payload.activeProfile.trim()
-                        : DEFAULT_PROFILE_NAME;
+                        : null;
 
                 await setOrClearActiveEnvironment(targetActive, targetProfile);
-                const configVersion = await computeConfigVersionHash();
+                const [configVersion, updatedState] = await Promise.all([
+                    computeConfigVersionHash(),
+                    getActiveStateOrNull().catch(() => ({
+                        environment: targetActive,
+                        profile: targetProfile || DEFAULT_PROFILE_NAME,
+                        lastProfileByEnvironment: {}
+                    }))
+                ]);
 
                 try {
                     await mcpServer.sendToolListChanged();
@@ -1436,8 +1447,9 @@ const ensureSettingsServerRunning = async (
 
                 sendJson(res, 200, {
                     success: true,
-                    activeEnvironment: targetActive,
-                    activeProfile: targetProfile,
+                    activeEnvironment: updatedState.environment,
+                    activeProfile: updatedState.profile,
+                    lastProfileByEnvironment: updatedState.lastProfileByEnvironment,
                     configVersion
                 });
                 return;
@@ -1506,8 +1518,11 @@ const ensureSettingsServerRunning = async (
                 let activeEnv = activeState.environment;
                 if (activeEnv === fromName) {
                     activeEnv = toName;
-                    await setOrClearActiveEnvironment(toName, activeState.profile);
                 }
+                await setOrClearActiveEnvironment(activeEnv, activeState.profile, {
+                    renamedEnvironments: [{ from: fromName, to: toName }]
+                });
+                const updatedActiveState = await getActiveStateOrNull();
 
                 const [configVersion, oauth2Status, dbStatus] = await Promise.all([
                     computeConfigVersionHash(),
@@ -1523,8 +1538,9 @@ const ensureSettingsServerRunning = async (
                     to: toName,
                     wasPersistedInEnvJson,
                     privateKeyPath: targetConfig?.privateKeyPath,
-                    activeEnvironment: activeEnv,
-                    activeProfile: activeState.profile,
+                    activeEnvironment: updatedActiveState.environment,
+                    activeProfile: updatedActiveState.profile,
+                    lastProfileByEnvironment: updatedActiveState.lastProfileByEnvironment,
                     configVersion,
                     oauth2Status,
                     dbStatus,
@@ -1613,8 +1629,22 @@ const ensureSettingsServerRunning = async (
                         ? payload.appConfig
                         : {};
 
+                const lastProfileOverrides =
+                    payload.lastProfileByEnvironment &&
+                    typeof payload.lastProfileByEnvironment === "object" &&
+                    !Array.isArray(payload.lastProfileByEnvironment)
+                        ? (payload.lastProfileByEnvironment as Record<string, string>)
+                        : undefined;
+                const renamedEnvironments = Array.isArray(payload.renamedEnvironments)
+                    ? payload.renamedEnvironments
+                    : undefined;
+
                 await saveAllEnvironments(cleanedEnvironments);
-                await setOrClearActiveEnvironment(targetActive, targetProfile);
+                await setOrClearActiveEnvironment(targetActive, targetProfile, {
+                    lastProfileOverrides,
+                    renamedEnvironments,
+                    validEnvironments: cleanedEnvironments
+                });
                 await saveAppConfig(appConfig);
                 if (targetActive && cleanedEnvironments[targetActive]) {
                     pruneIneligibleSessionOverrides(
@@ -1626,7 +1656,14 @@ const ensureSettingsServerRunning = async (
                 if (activeInstance) {
                     await writePersistedSession(activeInstance.port, activeInstance.token);
                 }
-                const configVersion = await computeConfigVersionHash();
+                const [configVersion, updatedState] = await Promise.all([
+                    computeConfigVersionHash(),
+                    getActiveStateOrNull().catch(() => ({
+                        environment: targetActive,
+                        profile: targetProfile,
+                        lastProfileByEnvironment: {}
+                    }))
+                ]);
 
                 try {
                     await mcpServer.sendToolListChanged();
@@ -1637,8 +1674,9 @@ const ensureSettingsServerRunning = async (
 
                 sendJson(res, 200, {
                     success: true,
-                    activeEnvironment: targetActive,
-                    activeProfile: targetProfile,
+                    activeEnvironment: updatedState.environment,
+                    activeProfile: updatedState.profile,
+                    lastProfileByEnvironment: updatedState.lastProfileByEnvironment,
                     configVersion
                 });
                 return;

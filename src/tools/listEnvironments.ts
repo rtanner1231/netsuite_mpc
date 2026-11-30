@@ -39,11 +39,13 @@ export const listEnvironmentsTool: ToolDefinition = {
 
             let activeEnv: string | null = null;
             let requestedProfile = DEFAULT_PROFILE_NAME;
+            let lastProfileByEnvironment: Record<string, string> = {};
             let stateError: string | null = null;
             try {
                 const state = await getActiveStateOrNull();
                 activeEnv = state.environment;
                 requestedProfile = state.profile || DEFAULT_PROFILE_NAME;
+                lastProfileByEnvironment = state.lastProfileByEnvironment || {};
             } catch (error: any) {
                 stateError = error.message;
             }
@@ -101,11 +103,19 @@ export const listEnvironmentsTool: ToolDefinition = {
                 const { profileName: activeProfForEnv } = isCurrentEnv
                     ? resolveEnvironmentProfile(envCfg, requestedProfile)
                     : { profileName: "" };
+                const { profileName: lastProfForEnv } = !isCurrentEnv && lastProfileByEnvironment[envName]
+                    ? resolveEnvironmentProfile(envCfg, lastProfileByEnvironment[envName])
+                    : { profileName: "" };
 
                 for (const [profName, profCfg] of Object.entries(profiles)) {
                     const isCurrentProf = isCurrentEnv && profName === activeProfForEnv;
+                    const isLastProf = !isCurrentEnv && profName === lastProfForEnv;
                     const profMarker = isCurrentProf ? "    * " : "      ";
-                    const profSuffix = isCurrentProf ? " (active profile)" : "";
+                    const profSuffix = isCurrentProf
+                        ? " (active profile)"
+                        : isLastProf
+                            ? " (last active profile)"
+                            : "";
                     const cats = Array.isArray(profCfg.enabledCategories) && profCfg.enabledCategories.length > 0
                         ? profCfg.enabledCategories.join(", ")
                         : "none";

@@ -300,6 +300,176 @@ export const renderSettingsHtml = (token: string): string => {
             color: #93c5fd;
             border: 1px solid rgba(59, 130, 246, 0.35);
         }
+        .badge-muted {
+            background: rgba(15, 23, 42, 0.55);
+            color: var(--text-secondary);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            text-transform: none;
+            font-weight: 500;
+        }
+        .env-active-switcher {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 3px 6px 3px 10px;
+            border-radius: 8px;
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+        .env-active-switcher-label {
+            color: #34d399;
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .env-inactive-switcher {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 3px 6px 3px 10px;
+            border-radius: 8px;
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid var(--border-color);
+        }
+        .env-switcher-divider {
+            width: 1px;
+            height: 15px;
+            background: rgba(148, 163, 184, 0.25);
+        }
+        .env-switcher-sublabel {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+        .env-header-profile-select {
+            width: auto;
+            min-width: 120px;
+            padding: 3px 8px;
+            border-radius: 5px;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            background: rgba(15, 23, 42, 0.8);
+            color: var(--text-primary);
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            outline: none;
+        }
+        .env-header-profile-select:hover,
+        .env-header-profile-select:focus {
+            border-color: var(--accent);
+        }
+        .env-subtabs {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            margin: 18px -24px -20px;
+            padding: 14px 20px 0;
+            background: #080d1a;
+            box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.35);
+            border-top: 1px solid #334155;
+            border-bottom: 1px solid #3b82f6;
+        }
+        .env-subtab-btn {
+            position: relative;
+            top: 1px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 11px 12px 12px;
+            border-radius: 9px 9px 0 0;
+            border: 1px solid #334155;
+            border-bottom: 1px solid #3b82f6;
+            background: #131c2e;
+            color: #94a3b8;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            min-width: 0;
+            overflow: hidden;
+        }
+        .env-subtab-title-line {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            max-width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .env-subtab-badge-line {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            max-width: 100%;
+        }
+        .env-subtab-btn:hover:not(.active) {
+            color: var(--text-primary);
+            background: #1a2740;
+            border-color: #475569;
+            border-bottom-color: #3b82f6;
+        }
+        .env-subtab-btn.active {
+            background: linear-gradient(180deg, rgba(59, 130, 246, 0.24) 0%, var(--bg-card) 85%);
+            border-color: #3b82f6;
+            border-top: 3px solid #60a5fa;
+            border-bottom-color: var(--bg-card);
+            color: #ffffff;
+            box-shadow: 0 -3px 12px rgba(59, 130, 246, 0.18);
+        }
+        .env-subtab-btn svg {
+            width: 15px;
+            height: 15px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+            color: #64748b;
+        }
+        .env-subtab-btn:hover:not(.active) svg {
+            color: #93c5fd;
+        }
+        .env-subtab-btn.active svg {
+            color: #60a5fa;
+        }
+        .env-workspace-card {
+            padding-bottom: 24px;
+            overflow: hidden;
+        }
+        .env-tab-body {
+            padding-top: 22px;
+        }
+        .env-header-second-row {
+            margin-top: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .env-header-meta-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .env-summary-pill.clickable-pill {
+            cursor: pointer;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .env-summary-pill.clickable-pill:hover {
+            border-color: rgba(59, 130, 246, 0.5);
+            background: rgba(30, 41, 59, 0.8);
+        }
         .card {
             background: var(--bg-card);
             border: 1px solid var(--border-color);
@@ -1199,6 +1369,7 @@ export const renderSettingsHtml = (token: string): string => {
             configDir: "",
             activeEnvironment: null,
             activeProfile: "default",
+            lastProfileByEnvironment: {},
             environments: {},
             oauth2StatusByEnv: {},
             defaultOAuth2RedirectUri: "http://127.0.0.1:45821/oauth2/callback",
@@ -1217,7 +1388,7 @@ export const renderSettingsHtml = (token: string): string => {
         };
         let selectedEnvName = null;
         let selectedProfileByEnv = {}; // { [envName]: profileName }
-        let openCredsByEnv = {}; // { [envName]: boolean }
+        let selectedEnvSubTabByEnv = {}; // { [envName]: "tools" | "schema" | "connection" }
         let openCategoryDetails = new Set(); // tracks which category details are expanded
         let selectedGlobalSectionId = null;
         let isDirty = false;
@@ -1232,6 +1403,7 @@ export const renderSettingsHtml = (token: string): string => {
             savedSnapshot = JSON.parse(JSON.stringify({
                 activeEnvironment: appState.activeEnvironment,
                 activeProfile: appState.activeProfile || DEFAULT_PROFILE_NAME,
+                lastProfileByEnvironment: appState.lastProfileByEnvironment || {},
                 environments: appState.environments || {},
                 appConfig: appState.appConfig || {}
             }));
@@ -1260,6 +1432,7 @@ export const renderSettingsHtml = (token: string): string => {
             const restored = JSON.parse(JSON.stringify(savedSnapshot));
             appState.activeEnvironment = restored.activeEnvironment;
             appState.activeProfile = restored.activeProfile || DEFAULT_PROFILE_NAME;
+            appState.lastProfileByEnvironment = restored.lastProfileByEnvironment || {};
             appState.environments = restored.environments || {};
             appState.appConfig = restored.appConfig || {};
 
@@ -1283,7 +1456,10 @@ export const renderSettingsHtml = (token: string): string => {
                 if (!env) {
                     delete selectedProfileByEnv[envName];
                 } else if (!env.profiles || !env.profiles[selectedProfileByEnv[envName]]) {
-                    selectedProfileByEnv[envName] = DEFAULT_PROFILE_NAME;
+                    const remembered = appState.lastProfileByEnvironment && appState.lastProfileByEnvironment[envName];
+                    selectedProfileByEnv[envName] = (remembered && env.profiles && env.profiles[remembered])
+                        ? remembered
+                        : DEFAULT_PROFILE_NAME;
                 }
             });
 
@@ -1388,6 +1564,20 @@ export const renderSettingsHtml = (token: string): string => {
             });
         }
 
+        function getRememberedOrDefaultProfileName(envName) {
+            if (!envName || !appState.environments[envName]) return DEFAULT_PROFILE_NAME;
+            const env = appState.environments[envName];
+            ensureEnvironmentProfiles(env);
+            if (envName === appState.activeEnvironment && appState.activeProfile && env.profiles[appState.activeProfile]) {
+                return appState.activeProfile;
+            }
+            const remembered = appState.lastProfileByEnvironment && appState.lastProfileByEnvironment[envName];
+            if (remembered && env.profiles[remembered]) {
+                return remembered;
+            }
+            return DEFAULT_PROFILE_NAME;
+        }
+
         function getSelectedProfileName(envName) {
             if (!envName || !appState.environments[envName]) return DEFAULT_PROFILE_NAME;
             const env = appState.environments[envName];
@@ -1396,12 +1586,25 @@ export const renderSettingsHtml = (token: string): string => {
             if (currentSel && env.profiles[currentSel]) {
                 return currentSel;
             }
-            if (envName === appState.activeEnvironment && appState.activeProfile && env.profiles[appState.activeProfile]) {
-                selectedProfileByEnv[envName] = appState.activeProfile;
-                return appState.activeProfile;
+            const fallback = getRememberedOrDefaultProfileName(envName);
+            selectedProfileByEnv[envName] = fallback;
+            return fallback;
+        }
+
+        function getSelectedEnvSubTab(envName, env) {
+            if (envName && selectedEnvSubTabByEnv[envName]) {
+                return selectedEnvSubTabByEnv[envName];
             }
-            selectedProfileByEnv[envName] = DEFAULT_PROFILE_NAME;
-            return DEFAULT_PROFILE_NAME;
+            if (envName && env && !isEnvironmentAuthAndConfigReady(envName, env)) {
+                return "connection";
+            }
+            return "tools";
+        }
+
+        function switchEnvSubTab(tabId) {
+            if (!selectedEnvName) return;
+            selectedEnvSubTabByEnv[selectedEnvName] = tabId;
+            renderEnvEditor();
         }
 
         async function loadSettings(preserveSelection = false) {
@@ -1423,6 +1626,12 @@ export const renderSettingsHtml = (token: string): string => {
                 if (!appState.activeProfile) {
                     appState.activeProfile = DEFAULT_PROFILE_NAME;
                 }
+                if (!appState.lastProfileByEnvironment || typeof appState.lastProfileByEnvironment !== "object") {
+                    appState.lastProfileByEnvironment = {};
+                }
+                if (appState.activeEnvironment) {
+                    appState.lastProfileByEnvironment[appState.activeEnvironment] = appState.activeProfile;
+                }
                 if (data.configVersion) {
                     lastConfigVersion = data.configVersion;
                 }
@@ -1430,6 +1639,9 @@ export const renderSettingsHtml = (token: string): string => {
 
                 Object.keys(appState.environments).forEach(envName => {
                     ensureEnvironmentProfiles(appState.environments[envName]);
+                    if (!preserveSelection || !selectedProfileByEnv[envName]) {
+                        selectedProfileByEnv[envName] = getRememberedOrDefaultProfileName(envName);
+                    }
                 });
 
                 const envNames = Object.keys(appState.environments);
@@ -1500,6 +1712,13 @@ export const renderSettingsHtml = (token: string): string => {
                     badge.className = "badge badge-active";
                     badge.textContent = "Active (" + (appState.activeProfile || "default") + ")";
                     li.appendChild(badge);
+                } else {
+                    const rememberedProf = getRememberedOrDefaultProfileName(name);
+                    const badge = document.createElement("span");
+                    badge.className = "badge badge-muted";
+                    badge.title = "Last active profile for " + name + ": '" + rememberedProf + "'";
+                    badge.textContent = rememberedProf;
+                    li.appendChild(badge);
                 }
 
                 listEl.appendChild(li);
@@ -1562,10 +1781,14 @@ export const renderSettingsHtml = (token: string): string => {
                 appState.activeEnvironment = candidate;
                 appState.activeProfile = DEFAULT_PROFILE_NAME;
             }
+            if (!appState.lastProfileByEnvironment) {
+                appState.lastProfileByEnvironment = {};
+            }
+            appState.lastProfileByEnvironment[candidate] = DEFAULT_PROFILE_NAME;
 
             selectedEnvName = candidate;
             selectedProfileByEnv[candidate] = DEFAULT_PROFILE_NAME;
-            openCredsByEnv[candidate] = true;
+            selectedEnvSubTabByEnv[candidate] = "connection";
             markDirty(true);
             renderEnvSidebar();
             renderEnvEditor();
@@ -1584,6 +1807,10 @@ export const renderSettingsHtml = (token: string): string => {
 
             delete appState.environments[envName];
             delete selectedProfileByEnv[envName];
+            delete selectedEnvSubTabByEnv[envName];
+            if (appState.lastProfileByEnvironment) {
+                delete appState.lastProfileByEnvironment[envName];
+            }
             const remaining = Object.keys(appState.environments);
 
             if (isCurrent) {
@@ -1681,15 +1908,26 @@ export const renderSettingsHtml = (token: string): string => {
                     if (savedSnapshot.activeEnvironment === oldName) {
                         savedSnapshot.activeEnvironment = newName;
                     }
+                    if (savedSnapshot.lastProfileByEnvironment && savedSnapshot.lastProfileByEnvironment[oldName]) {
+                        savedSnapshot.lastProfileByEnvironment[newName] = savedSnapshot.lastProfileByEnvironment[oldName];
+                        delete savedSnapshot.lastProfileByEnvironment[oldName];
+                    }
+                }
+
+                if (data.lastProfileByEnvironment) {
+                    appState.lastProfileByEnvironment = data.lastProfileByEnvironment;
+                } else if (appState.lastProfileByEnvironment && appState.lastProfileByEnvironment[oldName]) {
+                    appState.lastProfileByEnvironment[newName] = appState.lastProfileByEnvironment[oldName];
+                    delete appState.lastProfileByEnvironment[oldName];
                 }
 
                 if (selectedProfileByEnv[oldName]) {
                     selectedProfileByEnv[newName] = selectedProfileByEnv[oldName];
                     delete selectedProfileByEnv[oldName];
                 }
-                if (openCredsByEnv[oldName] !== undefined) {
-                    openCredsByEnv[newName] = openCredsByEnv[oldName];
-                    delete openCredsByEnv[oldName];
+                if (selectedEnvSubTabByEnv[oldName] !== undefined) {
+                    selectedEnvSubTabByEnv[newName] = selectedEnvSubTabByEnv[oldName];
+                    delete selectedEnvSubTabByEnv[oldName];
                 }
 
                 delete envDbStatusCache[oldName];
@@ -1727,9 +1965,13 @@ export const renderSettingsHtml = (token: string): string => {
         }
 
         async function setAsActiveEnvironmentAndProfile(envName, profileName) {
-            const targetProf = profileName || getSelectedProfileName(envName) || DEFAULT_PROFILE_NAME;
+            const targetProf = profileName || getRememberedOrDefaultProfileName(envName) || getSelectedProfileName(envName) || DEFAULT_PROFILE_NAME;
             appState.activeEnvironment = envName;
             appState.activeProfile = targetProf;
+            if (!appState.lastProfileByEnvironment) {
+                appState.lastProfileByEnvironment = {};
+            }
+            appState.lastProfileByEnvironment[envName] = targetProf;
             selectedProfileByEnv[envName] = targetProf;
             renderEnvSidebar();
             renderEnvEditor();
@@ -1745,9 +1987,16 @@ export const renderSettingsHtml = (token: string): string => {
                     if (data.configVersion) {
                         lastConfigVersion = data.configVersion;
                     }
+                    if (data.lastProfileByEnvironment) {
+                        appState.lastProfileByEnvironment = data.lastProfileByEnvironment;
+                    }
                     if (savedSnapshot && savedSnapshot.environments && savedSnapshot.environments[envName]) {
                         savedSnapshot.activeEnvironment = envName;
                         savedSnapshot.activeProfile = targetProf;
+                        if (!savedSnapshot.lastProfileByEnvironment) {
+                            savedSnapshot.lastProfileByEnvironment = {};
+                        }
+                        savedSnapshot.lastProfileByEnvironment[envName] = targetProf;
                     }
                     showBanner(
                         "<strong>Active environment set to '" + escapeHtml(envName) + "' (profile: '" + escapeHtml(targetProf) + "')!</strong> " +
@@ -1760,6 +2009,17 @@ export const renderSettingsHtml = (token: string): string => {
             } catch {
                 markDirty(true);
             }
+        }
+
+        function handleHeaderInactiveProfilePreviewChange(envName, profileName) {
+            if (!envName || !profileName) return;
+            selectedProfileByEnv[envName] = profileName;
+            if (!appState.lastProfileByEnvironment) {
+                appState.lastProfileByEnvironment = {};
+            }
+            appState.lastProfileByEnvironment[envName] = profileName;
+            renderEnvSidebar();
+            renderEnvEditor();
         }
 
         function selectProfileTab(profileName) {
@@ -1829,6 +2089,9 @@ export const renderSettingsHtml = (token: string): string => {
             delete env.profiles[profName];
             selectedProfileByEnv[selectedEnvName] = DEFAULT_PROFILE_NAME;
 
+            if (appState.lastProfileByEnvironment && appState.lastProfileByEnvironment[selectedEnvName] === profName) {
+                appState.lastProfileByEnvironment[selectedEnvName] = DEFAULT_PROFILE_NAME;
+            }
             if (appState.activeEnvironment === selectedEnvName && appState.activeProfile === profName) {
                 appState.activeProfile = DEFAULT_PROFILE_NAME;
             }
@@ -2103,6 +2366,42 @@ export const renderSettingsHtml = (token: string): string => {
             }
         }
 
+        function getSchemaSubTabBadgeHtml(envName) {
+            const st = envName ? envDbStatusCache[envName] : null;
+            if (!st) {
+                return '<span class="badge badge-muted">...</span>';
+            }
+            const rebuild = st.rebuildState;
+            const isRebuilding = rebuild && rebuild.status === "in_progress";
+            const isOutOfDate =
+                st.sqliteExists &&
+                st.lanceExists &&
+                st.sqliteModifiedAt &&
+                st.lanceModifiedAt &&
+                st.sqliteModifiedAt > st.lanceModifiedAt + 2000;
+
+            if (isRebuilding) {
+                return '<span class="badge badge-override">Building...</span>';
+            }
+            if (!st.sqliteExists) {
+                return '<span class="badge badge-warning">Missing DB</span>';
+            }
+            if (!st.lanceExists) {
+                return '<span class="badge badge-warning">Vector Not Built</span>';
+            }
+            if (isOutOfDate) {
+                return '<span class="badge badge-warning">Needs Rebuild</span>';
+            }
+            return '<span class="badge badge-active">✓ Ready</span>';
+        }
+
+        function updateSchemaSubTabBadge() {
+            const badgeContainer = document.getElementById("envSubTabSchemaBadge");
+            if (badgeContainer && selectedEnvName) {
+                badgeContainer.innerHTML = getSchemaSubTabBadgeHtml(selectedEnvName);
+            }
+        }
+
         async function refreshDbStatus(envName) {
             if (!envName) return;
             try {
@@ -2112,6 +2411,7 @@ export const renderSettingsHtml = (token: string): string => {
                 if (data.success) {
                     envDbStatusCache[envName] = data;
                     if (selectedEnvName === envName) {
+                        updateSchemaSubTabBadge();
                         renderDbStatusCardContent();
                     }
                     const isBuilding = data.rebuildState && data.rebuildState.status === "in_progress";
@@ -2368,6 +2668,7 @@ export const renderSettingsHtml = (token: string): string => {
                 }
 
                 envDbStatusCache[envName] = data;
+                updateSchemaSubTabBadge();
                 renderDbStatusCardContent();
 
                 showInlineResult(
@@ -2415,6 +2716,7 @@ export const renderSettingsHtml = (token: string): string => {
                 updatingCustomRecordsByEnv[envName] = false;
                 envDbStatusCache[envName] = data;
                 if (selectedEnvName === envName) {
+                    updateSchemaSubTabBadge();
                     renderDbStatusCardContent();
                     showInlineResult(
                         "dbActionResult",
@@ -2501,22 +2803,6 @@ export const renderSettingsHtml = (token: string): string => {
             );
             const browserCid = env.browserClientId || env.clientId || "";
             return typeof browserCid === "string" && browserCid.trim() !== "" && isAuthed;
-        }
-
-        function isCredsExpandedForEnv(envName, env) {
-            if (openCredsByEnv[envName] !== undefined) {
-                return Boolean(openCredsByEnv[envName]);
-            }
-            // Auto-expand if incomplete or unauthenticated; auto-collapse if ready
-            return !isEnvironmentAuthAndConfigReady(envName, env);
-        }
-
-        function toggleEnvCredentialsDrawer(envName) {
-            const target = envName || selectedEnvName;
-            if (!target || !appState.environments[target]) return;
-            const currentlyOpen = isCredsExpandedForEnv(target, appState.environments[target]);
-            openCredsByEnv[target] = !currentlyOpen;
-            renderEnvEditor();
         }
 
         function renderFieldControlHtml(field, env, extraClass = "") {
@@ -2805,14 +3091,30 @@ export const renderSettingsHtml = (token: string): string => {
 
             // Profile selector dropdown options
             const profileNames = Object.keys(env.profiles);
+            const rememberedProfileName = getRememberedOrDefaultProfileName(selectedEnvName);
+            const activeOrRememberedProfName = isEnvActive
+                ? (appState.activeProfile || DEFAULT_PROFILE_NAME)
+                : rememberedProfileName;
+
             let profileOptionsHtml = "";
+            let headerProfileOptionsHtml = "";
             profileNames.forEach(pName => {
                 const isSelected = pName === selectedProfileName;
                 const isThisActive = isEnvActive && (appState.activeProfile || DEFAULT_PROFILE_NAME) === pName;
-                const optionLabel = isThisActive ? \`\${pName} (Active)\` : pName;
+                const isThisRemembered = !isEnvActive && rememberedProfileName === pName;
+                const optionLabel = isThisActive
+                    ? \`\${pName} (Active)\`
+                    : (isThisRemembered ? \`\${pName} (Last active)\` : pName);
                 profileOptionsHtml += \`
                     <option value="\${escapeHtml(pName)}" \${isSelected ? 'selected' : ''}>
                         \${escapeHtml(optionLabel)}
+                    </option>
+                \`;
+
+                const isHeaderSelected = pName === activeOrRememberedProfName;
+                headerProfileOptionsHtml += \`
+                    <option value="\${escapeHtml(pName)}" \${isHeaderSelected ? 'selected' : ''}>
+                        \${escapeHtml(pName)}
                     </option>
                 \`;
             });
@@ -3088,7 +3390,7 @@ export const renderSettingsHtml = (token: string): string => {
             const totalInitialTools = totalBaselineEnabledCount + systemToolsCount;
             const isHeavyContext = totalInitialTools > 20;
 
-            const isCredsOpen = isCredsExpandedForEnv(selectedEnvName, env);
+            const currentEnvSubTab = getSelectedEnvSubTab(selectedEnvName, env);
             const isReady = isEnvironmentAuthAndConfigReady(selectedEnvName, env);
             const authTypeShortLabel =
                 currentAuthType === "oauth2_m2m"
@@ -3123,35 +3425,59 @@ export const renderSettingsHtml = (token: string): string => {
             }
 
             const summaryPillsHtml = \`
-                <div class="env-summary-pills">
-                    <span class="env-summary-pill">
+                <div class="env-header-meta-group">
+                    <span class="env-summary-pill clickable-pill" onclick="switchEnvSubTab('connection')" title="Click to edit Connection & Auth Settings">
                         <span>Account:</span>
                         <strong>\${escapeHtml(env.accountId || "Not set")}</strong>
                     </span>
-                    <span class="env-summary-pill">
+                    <span class="env-summary-pill clickable-pill" onclick="switchEnvSubTab('connection')" title="Click to edit Connection & Auth Settings">
                         <span>Auth:</span>
                         <strong>\${escapeHtml(authTypeShortLabel)}</strong>
-                        \${authStatusSmallBadge}
-                    </span>
-                    <span class="env-summary-pill">
-                        <span>RESTlet:</span>
-                        <strong>\${escapeHtml(env.scriptId || "Not set")}</strong>
-                    </span>
-                    <span class="env-summary-pill">
-                        <span>SDF CLI:</span>
-                        <strong>\${escapeHtml(env.sdfId ? env.sdfId : "Disabled")}</strong>
                     </span>
                 </div>
             \`;
 
+            const schemaSubTabBadgeHtml = getSchemaSubTabBadgeHtml(selectedEnvName);
+            const profileCount = profileNames.length;
+            const toolsSubTabBadgeHtml = \`<span class="badge badge-override" style="text-transform:none;">\${profileCount} \${profileCount === 1 ? 'profile' : 'profiles'}</span>\`;
+
             container.innerHTML = \`
-                <div class="card">
+                <div class="card env-workspace-card">
                     <div class="env-header-top-row">
-                        <div class="env-header-title-group">
+                        <div class="env-header-title-group" style="gap: 12px;">
                             <h3>Environment: \${escapeHtml(selectedEnvName)}</h3>
                             \${isEnvActive
-                                ? \`<span class="badge badge-active" style="padding:4px 10px; font-size:0.74rem;">✓ Active (\${escapeHtml(appState.activeProfile || 'default')})</span>\`
-                                : \`<button class="btn btn-sm" onclick="setAsActiveEnvironmentAndProfile('\${escapeHtml(selectedEnvName)}', '\${escapeHtml(selectedProfileName)}')">Set as Active Environment</button>\`
+                                ? \`<div class="env-active-switcher" title="Active environment. Select a profile to switch immediately.">
+                                    <span class="env-active-switcher-label">✓ Active</span>
+                                    <span class="env-switcher-divider"></span>
+                                    <span class="env-switcher-sublabel">Profile:</span>
+                                    <select
+                                        class="env-header-profile-select"
+                                        onchange="setAsActiveEnvironmentAndProfile('\${escapeHtml(selectedEnvName)}', this.value)"
+                                        aria-label="Active profile for \${escapeHtml(selectedEnvName)}"
+                                    >
+                                        \${headerProfileOptionsHtml}
+                                    </select>
+                                </div>\`
+                                : \`<div class="env-inactive-switcher" title="Activate this environment using its remembered (or chosen) profile">
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-primary"
+                                        onclick="setAsActiveEnvironmentAndProfile('\${escapeHtml(selectedEnvName)}', document.getElementById('header_inactive_prof_select')?.value || '\${escapeHtml(rememberedProfileName)}')"
+                                    >
+                                        Set as Active
+                                    </button>
+                                    <span class="env-switcher-divider"></span>
+                                    <span class="env-switcher-sublabel">Profile:</span>
+                                    <select
+                                        id="header_inactive_prof_select"
+                                        class="env-header-profile-select"
+                                        onchange="handleHeaderInactiveProfilePreviewChange('\${escapeHtml(selectedEnvName)}', this.value)"
+                                        aria-label="Profile to activate for \${escapeHtml(selectedEnvName)}"
+                                    >
+                                        \${headerProfileOptionsHtml}
+                                    </select>
+                                </div>\`
                             }
                         </div>
                         <div class="env-header-actions">
@@ -3169,31 +3495,80 @@ export const renderSettingsHtml = (token: string): string => {
                         </div>
                     </div>
 
-                    \${summaryPillsHtml}
-
-                    <div class="env-drawer-toggle-row">
-                        <button
-                            type="button"
-                            class="btn-drawer-toggle \${isCredsOpen ? 'is-open' : ''}"
-                            onclick="toggleEnvCredentialsDrawer('\${escapeHtml(selectedEnvName)}')"
-                        >
-                            <svg viewBox="0 0 24 24">
-                                <circle cx="12" cy="12" r="3"></circle>
-                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                            </svg>
-                            <span>\${isCredsOpen ? "Hide Connection &amp; Auth Settings ▲" : "Edit Connection &amp; Auth Settings ▼"}</span>
-                        </button>
+                    <div class="env-header-second-row">
+                        \${summaryPillsHtml}
                     </div>
 
                     <div id="testConnResult" class="test-result"></div>
 
-                    <div id="envCredentialsDrawer" class="env-credentials-drawer" style="display: \${isCredsOpen ? 'block' : 'none'};">
-                        <div class="env-subsection-header" style="margin-top: 0;">
-                            <h4 class="env-subsection-title">1. General &amp; Endpoint Settings</h4>
+                    <div class="env-subtabs" role="tablist">
+                        <button
+                            type="button"
+                            role="tab"
+                            class="env-subtab-btn \${currentEnvSubTab === 'tools' ? 'active' : ''}"
+                            onclick="switchEnvSubTab('tools')"
+                        >
+                            <div class="env-subtab-title-line">
+                                <svg viewBox="0 0 24 24">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                </svg>
+                                <span>Tool Profiles</span>
+                            </div>
+                            <div class="env-subtab-badge-line">
+                                \${toolsSubTabBadgeHtml}
+                            </div>
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            class="env-subtab-btn \${currentEnvSubTab === 'schema' ? 'active' : ''}"
+                            onclick="switchEnvSubTab('schema')"
+                        >
+                            <div class="env-subtab-title-line">
+                                <svg viewBox="0 0 24 24">
+                                    <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                                </svg>
+                                <span>Schema &amp; Vector DB</span>
+                            </div>
+                            <div class="env-subtab-badge-line" id="envSubTabSchemaBadge">
+                                \${schemaSubTabBadgeHtml}
+                            </div>
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            class="env-subtab-btn \${currentEnvSubTab === 'connection' ? 'active' : ''}"
+                            onclick="switchEnvSubTab('connection')"
+                        >
+                            <div class="env-subtab-title-line">
+                                <svg viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                                </svg>
+                                <span>Connection &amp; Auth</span>
+                            </div>
+                            <div class="env-subtab-badge-line">
+                                \${authStatusSmallBadge}
+                            </div>
+                        </button>
+                    </div>
+
+                    <div class="env-tab-body" style="display: \${currentEnvSubTab === 'connection' ? 'block' : 'none'};">
+                        <div class="card-header">
+                            <div>
+                                <h3>Connection &amp; Authentication Settings</h3>
+                                <p>Configure NetSuite account endpoints, SDF CLI authentication ID, and RESTlet API credentials for <strong>\${escapeHtml(selectedEnvName)}</strong>.</p>
+                            </div>
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                 <button type="button" class="btn btn-sm" onclick="promptRenameEnvironment('\${escapeHtml(selectedEnvName)}')">Rename Environment...</button>
                                 <button type="button" class="btn btn-sm btn-danger" onclick="deleteEnvironment('\${escapeHtml(selectedEnvName)}')">Delete Environment</button>
                             </div>
+                        </div>
+
+                        <div class="env-subsection-header" style="margin-top: 0;">
+                            <h4 class="env-subsection-title">1. General &amp; Endpoint Settings</h4>
                         </div>
 
                         <div class="form-grid">
@@ -3217,58 +3592,40 @@ export const renderSettingsHtml = (token: string): string => {
 
                             \${oauth2HelperPanelHtml}
                         </div>
-
-                        <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
-                            <div class="help-text">Tip: Once configured, you can collapse this section so your Schema and Tool Profiles stay at the top of the page.</div>
-                            <button type="button" class="btn btn-sm btn-ghost" onclick="toggleEnvCredentialsDrawer('\${escapeHtml(selectedEnvName)}')">Collapse Connection &amp; Auth ▲</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3>Schema &amp; Vector Database</h3>
-                            <p>Load the exported NetSuite SQLite schema database (<code>\${escapeHtml(selectedEnvName)}.db</code>) and build the LanceDB vector index (<code>\${escapeHtml(selectedEnvName)}.lance</code>) shared across all profiles in this environment.</p>
-                        </div>
-                    </div>
-                    <div id="dbStatusCardBody"></div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3>Tool Profiles &amp; Permissions</h3>
-                            <p>Create lightweight tool profiles for <strong>\${escapeHtml(selectedEnvName)}</strong> (e.g., <code>default</code>, <code>developer</code>, <code>admin</code>) that share credentials and databases while keeping agent context lean.</p>
-                        </div>
                     </div>
 
-                    <div class="profile-bar">
-                        <div class="profile-selector-group">
-                            <label for="profile_select_input" style="font-size:0.82rem; font-weight:500; color:var(--text-secondary);">Profile:</label>
-                            <select
-                                id="profile_select_input"
-                                class="profile-select"
-                                onchange="selectProfileTab(this.value)"
-                            >
-                                \${profileOptionsHtml}
-                            </select>
-                            <button type="button" class="btn btn-sm" onclick="addNewProfile()">+ Add Profile</button>
+                    <div class="env-tab-body" style="display: \${currentEnvSubTab === 'schema' ? 'block' : 'none'};">
+                        <div class="card-header">
+                            <div>
+                                <h3>Schema &amp; Vector Database</h3>
+                                <p>Load the exported NetSuite SQLite schema database (<code>\${escapeHtml(selectedEnvName)}.db</code>) and build the LanceDB vector index (<code>\${escapeHtml(selectedEnvName)}.lance</code>) shared across all profiles in this environment.</p>
+                            </div>
                         </div>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            \${isProfileActive
-                                ? '<span class="badge badge-active" style="padding:5px 10px;">✓ Active Profile</span>'
-                                : \`<button type="button" class="btn btn-sm btn-primary" onclick="setAsActiveEnvironmentAndProfile('\${escapeHtml(selectedEnvName)}', '\${escapeHtml(selectedProfileName)}')">Activate Profile</button>\`
-                            }
+                        <div id="dbStatusCardBody"></div>
+                    </div>
+
+                    <div class="env-tab-body" style="display: \${currentEnvSubTab === 'tools' ? 'block' : 'none'};">
+                        <div class="profile-bar">
+                            <div class="profile-selector-group">
+                                <label for="profile_select_input" style="font-size:0.82rem; font-weight:500; color:var(--text-secondary);">Editing Profile:</label>
+                                <select
+                                    id="profile_select_input"
+                                    class="profile-select"
+                                    onchange="selectProfileTab(this.value)"
+                                >
+                                    \${profileOptionsHtml}
+                                </select>
+                                <button type="button" class="btn btn-sm" onclick="addNewProfile()">+ Add Profile</button>
+                            </div>
                             \${selectedProfileName !== DEFAULT_PROFILE_NAME
-                                ? \`<button type="button" class="btn btn-sm btn-danger" onclick="deleteSelectedProfile()">Delete Profile</button>\`
+                                ? \`<div style="display:flex; align-items:center; gap:8px;">
+                                    <button type="button" class="btn btn-sm btn-danger" onclick="deleteSelectedProfile()">Delete Profile</button>
+                                </div>\`
                                 : ''
                             }
                         </div>
-                    </div>
 
-                    <div class="form-grid" style="margin-bottom: 16px;">
-                        <div class="form-field">
+                        <div class="form-field full-width" style="margin-bottom: 16px;">
                             <label for="profile_desc_input">Profile Description</label>
                             <input
                                 type="text"
@@ -3278,7 +3635,6 @@ export const renderSettingsHtml = (token: string): string => {
                                 oninput="updateProfileDescription(this.value)"
                             />
                         </div>
-                    </div>
 
                     <div class="preset-chips">
                         <span class="preset-label">Quick Apply Preset to <strong>\${escapeHtml(selectedProfileName)}</strong>:</span>
@@ -3375,6 +3731,7 @@ export const renderSettingsHtml = (token: string): string => {
                     <div class="categories-grid">
                         \${toolsSectionsHtml}
                     </div>
+                    </div>
                 </div>
             \`;
 
@@ -3404,7 +3761,7 @@ export const renderSettingsHtml = (token: string): string => {
                     appState.environments[selectedEnvName].redirectUri =
                         appState.defaultOAuth2RedirectUri || "http://127.0.0.1:45821/oauth2/callback";
                 }
-                openCredsByEnv[selectedEnvName] = true;
+                selectedEnvSubTabByEnv[selectedEnvName] = "connection";
                 renderEnvSidebar();
                 renderEnvEditor();
                 void refreshOAuth2Status(selectedEnvName);
@@ -3910,6 +4267,7 @@ export const renderSettingsHtml = (token: string): string => {
                 const payload = {
                     activeEnvironment: appState.activeEnvironment,
                     activeProfile: appState.activeProfile || DEFAULT_PROFILE_NAME,
+                    lastProfileByEnvironment: appState.lastProfileByEnvironment || {},
                     environments: appState.environments,
                     appConfig: appState.appConfig,
                     renamedEnvironments: pendingRenames
@@ -3929,15 +4287,13 @@ export const renderSettingsHtml = (token: string): string => {
                 if (data.configVersion) {
                     lastConfigVersion = data.configVersion;
                 }
+                if (data.lastProfileByEnvironment) {
+                    appState.lastProfileByEnvironment = data.lastProfileByEnvironment;
+                }
                 pendingRenames = [];
-                // Reset manual drawer expansion for ready environments so saving collapses configured credentials cleanly
-                Object.keys(appState.environments).forEach(eName => {
-                    if (isEnvironmentAuthAndConfigReady(eName, appState.environments[eName])) {
-                        openCredsByEnv[eName] = false;
-                    }
-                });
                 takeSavedSnapshot();
                 markDirty(false);
+                renderEnvSidebar();
                 renderEnvEditor();
                 if (selectedEnvName) {
                     void refreshDbStatus(selectedEnvName);
@@ -3983,6 +4339,10 @@ export const renderSettingsHtml = (token: string): string => {
                 }
                 if (data.activeProfile !== undefined && data.activeProfile !== appState.activeProfile) {
                     appState.activeProfile = data.activeProfile;
+                    changed = true;
+                }
+                if (data.lastProfileByEnvironment && typeof data.lastProfileByEnvironment === "object") {
+                    appState.lastProfileByEnvironment = data.lastProfileByEnvironment;
                     changed = true;
                 }
                 if (changed) {

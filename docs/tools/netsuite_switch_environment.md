@@ -6,7 +6,7 @@
 
 `netsuite_switch_environment` changes the active NetSuite environment (e.g., from `Sandbox` to `Prod`) and/or the active tool profile (e.g., from `default` to `developer` or `readonly`) by updating or initializing `state.json`.
 
-You can pass `environment` alone (which activates that environment's `default` profile when switching to a different environment), `profile` alone (which switches profiles on the currently active environment), or both together. You can also invoke it via the **`/switch-environment`** MCP prompt.
+You can pass `environment` alone (which restores that environment's last active profile from `state.json`, or `'default'` if none was recorded), `profile` alone (which switches profiles on the currently active environment), or both together. You can also invoke it via the **`/switch-environment`** MCP prompt.
 
 ### When to Use It
 - **Switching between Sandbox and Production:** When moving from development/testing in `Sandbox` to querying or deploying in `Prod`.
@@ -18,7 +18,7 @@ You can pass `environment` alone (which activates that environment's `default` p
 | Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
 | `environment` | `string` | No* | Name of the NetSuite environment to activate (must match a top-level key in `env.json`). If omitted, keeps the currently active environment and switches only `profile`. |
-| `profile` | `string` | No* | Name of the tool profile to activate on the target environment (e.g., `'default'`, `'developer'`, `'admin'`). Defaults to `'default'` when switching to a different environment. |
+| `profile` | `string` | No* | Name of the tool profile to activate on the target environment (e.g., `'default'`, `'developer'`, `'admin'`). When omitted, restores the last active profile for that environment (or `'default'` if none was recorded). |
 
 *\*At least one of `environment` or `profile` must be provided.*
 
@@ -56,10 +56,10 @@ You can pass `environment` alone (which activates that environment's `default` p
 
 2. **Profile Selection Logic:**
    - If `profile` is explicitly passed, verifies that `targetEnvConfig.profiles[targetProfile]` exists (throwing an error listing available profiles on that environment if not found).
-   - If `profile` is omitted and the user is switching to a **different** environment (`targetEnvironment !== previousEnvironment`), `targetProfile` automatically resets to `"default"`.
+   - If `profile` is omitted and the user is switching to a **different** environment (`targetEnvironment !== previousEnvironment`), `targetProfile` restores `lastProfileByEnvironment[targetEnvironment]` from `state.json` if that profile exists on the environment, or falls back to `"default"`.
    - If `profile` is omitted and the user stays on the same environment, it keeps `previousProfile` if valid, or falls back to `"default"`.
 
 3. **Persistence, Session Reset & Client Notification:**
-   - Ensures `<MCP_DIR>` exists (`fs.mkdir(MCP_DIR, { recursive: true })`) and writes the updated `{ environment, profile }` JSON to `state.json`.
+   - Ensures `<MCP_DIR>` exists (`fs.mkdir(MCP_DIR, { recursive: true })`), records `lastProfileByEnvironment[targetEnvironment] = targetProfile`, and writes the updated `{ environment, profile, lastProfileByEnvironment }` JSON to `state.json`.
    - **Automatic Session Override Reset:** If either `environment` or `profile` changed, `clearSessionCategories()` is immediately called to wipe all in-memory `sessionActivatedCategories`, `sessionDeactivatedCategories`, `sessionActivatedTools`, and `sessionDeactivatedTools`. This guarantees that temporary tools unlocked in `Sandbox` never carry over when switching to `Prod`.
    - Calls `server.sendToolListChanged()` to notify the MCP client to re-fetch `ListTools` under the new environment and profile's guardrails. (The background config watcher in `src/index.ts` also broadcasts the update to any open Settings UI browser tabs via SSE).

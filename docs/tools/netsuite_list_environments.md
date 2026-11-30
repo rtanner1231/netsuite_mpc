@@ -55,6 +55,7 @@ This tool takes no input parameters (`{}`).
 
 3. **Formatting Environments, Profiles & Guardrails:**
    - Iterates through every environment and each of its `profiles`:
-     - Marks the active environment with `* <EnvName> (current environment)` and the active profile with `* Profile '<ProfileName>' (active profile)`.
+     - Marks the active environment with `* <EnvName> (current environment — <authLabel>)` and the active profile with `* Profile '<ProfileName>' (active profile)`.
+     - On inactive environments, marks the environment's remembered profile from `state.json` (`lastProfileByEnvironment`) with `(last active profile)`.
      - Lists the profile's `description`, startup `enabledCategories`, and any active guardrail flags (`disableDestructive`, `disableSdf`, `exceptions: <allowedTools>`, and `dynamicActivationOff` when `allowDynamicActivation === false`).
    - Never exposes sensitive credential values (`consumerKey`, `consumerSecret`, `token`, `tokenSecret`) in the tool output.

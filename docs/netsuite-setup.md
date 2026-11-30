@@ -152,7 +152,7 @@ With the Browser Sign-In flow, a **NetSuite Administrator** performs a one-time 
    - In your AI client (OpenCode, Claude, Cursor, etc.), run the **`/open-settings`** prompt or ask the assistant: *"Open the NetSuite MCP settings"*.
    - Your browser will open `http://127.0.0.1:45821/?token=...`.
 2. **Create or Select Your Environment:**
-   - In the left sidebar under **Environments**, click **+ Add** (or select an existing environment; if its settings drawer is collapsed, click **`⚙ Edit Connection & Auth Settings ▼`** to expand it) and name it (e.g., `Sandbox` or `Prod`).
+   - In the left sidebar under **Environments**, click **+ Add** and name it (e.g., `Sandbox` or `Prod`), or select an existing environment and click its **`Connection & Auth`** tab (new or unconfigured environments open this tab automatically).
 3. **Select OAuth 2.0 Browser Sign-In:**
    - Set **Authentication Type** to **`OAuth 2.0 — Browser Sign-In (Authorization Code + PKCE)`**.
 4. **Fill in the Environment Fields:**
@@ -192,7 +192,7 @@ You do **not** need to run `openssl` in a terminal—the MCP Settings UI generat
    - In your AI assistant, run the **`/open-settings`** prompt (or ask the assistant to call `netsuite_open_settings`).
    - Your browser will open `http://127.0.0.1:45821/?token=...`.
 2. **Create or Select Your Environment:**
-   - In the left sidebar under **Environments**, click **+ Add** (or click an existing environment; if its settings drawer is collapsed, click **`⚙ Edit Connection & Auth Settings ▼`** to expand it) and set the **Environment Name** (for example, `Sandbox` or `Prod`).
+   - In the left sidebar under **Environments**, click **+ Add** and set the **Environment Name** (for example, `Sandbox` or `Prod`), or click an existing environment and switch to its **`Connection & Auth`** tab.
 3. **Select OAuth 2.0 Machine-to-Machine:**
    - In the **Authentication Type** dropdown, select **`OAuth 2.0 — Machine-to-Machine (M2M / Client Credentials)`**.
 4. **Generate the Keypair & Download the Certificate:**
@@ -290,7 +290,7 @@ If you prefer traditional NetSuite Token-Based Authentication (`HMAC-SHA256`), f
 
 #### Step C: Enter Credentials in the MCP Settings App
 1. Open the Settings UI (`/open-settings`).
-2. Create or select your environment (if its settings drawer is collapsed, click **`⚙ Edit Connection & Auth Settings ▼`** to expand it) and set **Authentication Type** to **`OAuth 1.0a — Token-Based Authentication (TBA)`**.
+2. Create or select your environment (and switch to the **`Connection & Auth`** tab if not already selected) and set **Authentication Type** to **`OAuth 1.0a — Token-Based Authentication (TBA)`**.
 3. Enter your **Account ID**, **RESTlet Script ID**, **RESTlet Deployment ID**, **OAuth 1.0a Consumer Key**, **OAuth 1.0a Consumer Secret**, **OAuth 1.0a Token ID**, and **OAuth 1.0a Token Secret**.
 4. Click **Test Connection** in the top-right header of the environment card, then click **Save Changes**.
 
@@ -340,7 +340,7 @@ Schema discovery tools (`netsuite_search_tables`, `netsuite_get_fields`, `netsui
 
 ### Step 3: Load & Sync the Database in the MCP Settings UI
 1. Open the MCP Settings UI via `/open-settings` (`netsuite_open_settings`).
-2. Select your environment tab and scroll to **Schema & Vector Database**.
+2. Select your environment in the left sidebar and switch to the **`Schema & Vector DB`** tab.
 3. Click **Load SQLite Database...** and choose the downloaded `.db` file.
    - The server validates that the file is a valid SQLite 3 database containing the `tables` and `tablefields` tables, places it in your configuration directory, and renames it to `<Environment>.db` automatically (displaying the total, native, and custom table counts).
 4. Click **Build / Rebuild Vector Database** to index the schema into embeddings for `netsuite_search_tables`.

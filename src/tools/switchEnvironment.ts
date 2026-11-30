@@ -22,7 +22,7 @@ export const switchEnvironmentTool: ToolDefinition = {
             profile: {
                 type: "string",
                 description:
-                    "Optional name of the tool profile to activate on the target environment (e.g., 'default', 'developer', 'admin'). Defaults to 'default' when switching to a different environment."
+                    "Optional name of the tool profile to activate on the target environment (e.g., 'default', 'developer', 'admin'). When omitted, restores the last active profile for that environment (or 'default' if none was recorded)."
             }
         }
     },

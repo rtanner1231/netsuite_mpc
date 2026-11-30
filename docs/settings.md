@@ -41,7 +41,7 @@ All global configuration files and schema databases are stored in your operating
 | File / Directory | Required? | Purpose |
 | :--- | :---: | :--- |
 | `env.json` | **Yes** | Stores your NetSuite environments (e.g., `Sandbox`, `Prod`), their authentication configuration (`tba`, `oauth2_m2m`, or `oauth2_auth_code`), RESTlet / SDF IDs, and each environment's map of tool `profiles`. |
-| `state.json` | **Yes** | Tracks the currently active `environment` and `profile` (e.g., `{"environment": "Sandbox", "profile": "developer"}`). |
+| `state.json` | **Yes** | Tracks the currently active `environment` and `profile`, plus `lastProfileByEnvironment` so each environment remembers its last active profile when you switch back and forth. |
 | `config.json` | Optional | Stores global project build/upload settings (`project`) and default SDF XML attributes (`objectDefaults` for `RECORD`, `FIELD`, and `LIST`). |
 | `tokens.json` | Auto-managed (`0600`) | Stores cached OAuth 2.0 `access_token`, `refresh_token`, and expiration timestamps per environment with restricted owner-only (`0600`) permissions. Kept separate from `env.json` so background token refreshes do not trigger tool-list reload notifications. |
 | `keys/` | Auto-managed (`0700`) | Restricted directory containing generated or uploaded OAuth 2.0 Machine-to-Machine private keys (`<Environment>_m2m_private.pem` with `0600` permissions) and public X.509 certificates (`<Environment>_m2m_cert.pem`). |
@@ -71,21 +71,26 @@ The server starts a local-only HTTP server bound to `127.0.0.1` (default port `4
 
 ### What You Can Do in the Settings UI
 
-1. **Manage Environments:**
-   - Add, rename, duplicate, or delete NetSuite environments (e.g., `Sandbox`, `Prod`, `QA`).
-   - *(Note: If you rename an environment in the UI and click **Save Changes**, any existing `<OldName>.db` and `<OldName>.lance` databases on disk are automatically renamed to `<NewName>.db` and `<NewName>.lance`.)*
-2. **Test NetSuite Connections & Download Companion NetSuite Files:**
+1. **Activate Environments & Profiles from the Top Environment Header:**
+   - The top header of the selected environment workspace is the single place to control the active runtime environment and profile (`state.json`).
+   - On the **Active Environment**, change the **`Profile:`** dropdown in the green `✓ Active` header pill to switch the active profile in one click.
+   - On an **Inactive Environment**, click **`Set as Active`** (paired with its **`Profile:`** selector, which defaults to that environment's last active profile).
+   - Beneath the header, each environment workspace is organized into three tabs with live status badges: **`Tool Profiles`**, **`Schema & Vector DB`**, and **`Connection & Auth`**.
+2. **Manage Environments (`Connection & Auth` Tab):**
+   - Add, rename, or delete NetSuite environments (e.g., `Sandbox`, `Prod`, `QA`) and configure OAuth 2.0 Browser Sign-In, OAuth 2.0 Machine-to-Machine, or OAuth 1.0a TBA credentials.
+   - *(Note: If you rename an environment in the UI, any existing `<OldName>.db` and `<OldName>.lance` databases, OAuth 2.0 tokens, M2M keys, and remembered profile state on disk are automatically migrated to `<NewName>`.)*
+3. **Test NetSuite Connections & Download Companion NetSuite Files:**
    - Switch to the **Resources** tab at the top of the UI to download the exact version-matched NetSuite files (**Download `rl_mcp_services.js`** and **Download `MCPSchemaLoad.html`**) directly from the running MCP package.
    - Click **Test Connection** in the top-right header of any environment card to immediately test your OAuth 1.0a or OAuth 2.0 credentials and MCP RESTlet deployment (`SELECT 1 AS ping` via `RUN_SUITE_QL`) before saving.
-3. **Manage Schema (`.db`) & Vector (`.lance`) Databases:**
+4. **Manage Schema (`.db`) & Vector (`.lance`) Databases (`Schema & Vector DB` Tab):**
    - **Load / Replace SQLite Database...**: Pick a `.db` file downloaded from `MCPSchemaLoad.html` (up to 250 MB). The server verifies the SQLite 3 header, checks that the `tables` and `tablefields` tables exist, reports the total table count (with a breakdown of **native vs. custom** tables) and field count, and atomically saves it to `<MCP_DIR>/<Environment>.db`.
-   - **Update Custom Records & Fields**: Queries NetSuite directly via SuiteQL (using the environment's RESTlet credentials) and updates all Custom Record Types (`customrecord_*`), custom record fields (`custrecord_*`), and standalone custom fields on native tables (`custbody_*`, `custcol_*`, `custentity_*`, `custitem_*`, `custevent_*`, `custrecord_*`, `custitemnumber_*`) **in place** inside `<Environment>.db` in seconds—without needing to open `MCPSchemaLoad.html` in NetSuite.
-   - **Download SQLite Database**: Download the environment's current `<Environment>.db` file to your machine so you can pass it into `MCPSchemaLoad.html` for single-table native updates if needed.
+   - **Sync Custom Schema**: Queries NetSuite directly via SuiteQL (using the environment's RESTlet credentials) and updates all Custom Record Types (`customrecord_*`), custom record fields (`custrecord_*`), and standalone custom fields on native tables (`custbody_*`, `custcol_*`, `custentity_*`, `custitem_*`, `custevent_*`, `custrecord_*`, `custitemnumber_*`) **in place** inside `<Environment>.db` in seconds—without needing to open `MCPSchemaLoad.html` in NetSuite.
+   - **Download**: Download the environment's current `<Environment>.db` file to your machine so you can pass it into `MCPSchemaLoad.html` for single-table native updates if needed.
    - **Build / Rebuild Vector Database**: Triggers a background vector embedding build (`Xenova/all-MiniLM-L6-v2`) from `<Environment>.db` and displays a live progress bar showing the phase, indexed table count, and elapsed time.
-4. **Configure Tool Profiles & Guardrails:**
-   - Select the active **Environment** and **Profile** at the top of the UI, or create custom profiles per environment using one-click **Profile Presets**, category switches, hard guardrails, guardrail exceptions, and per-tool overrides.
-5. **Configure Global Project & SDF Object Defaults:**
-   - Switch to the **Global Settings** tab to configure TypeScript/SDF build behavior and default XML attributes for new Custom Record Types, Custom Fields, and Custom Lists.
+5. **Configure Tool Profiles & Guardrails (`Tool Profiles` Tab):**
+   - Use the **`Editing Profile:`** dropdown to inspect or edit any profile on the environment, or create custom profiles using **`+ Add Profile`**, one-click **Profile Presets**, category switches, hard guardrails, guardrail exceptions, and per-tool overrides.
+6. **Configure Global Project & SDF Object Defaults:**
+   - Switch to the **Global & SDF Defaults** tab at the top of the page to configure TypeScript/SDF build behavior and default XML attributes for new Custom Record Types, Custom Fields, and Custom Lists.
 
 ---
 
@@ -368,7 +373,11 @@ If you prefer editing the JSON files directly in `~/.config/netsuite_mcp/` (macO
 ```json
 {
   "environment": "Sandbox",
-  "profile": "developer"
+  "profile": "developer",
+  "lastProfileByEnvironment": {
+    "Sandbox": "developer",
+    "Prod": "default"
+  }
 }
 ```
 

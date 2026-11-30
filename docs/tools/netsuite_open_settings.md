@@ -11,7 +11,7 @@ Because this tool is marked `alwaysAvailable: true`, it is accessible even on a 
 ### When to Use It
 - **First-time setup:** To create your `env.json`, `state.json`, and `config.json` files without editing JSON by hand.
 - **Adding or testing environments:** To enter OAuth 1.0a and RESTlet credentials for `Sandbox`, `Prod`, etc., and run a live connection test.
-- **Loading & syncing schema & vector databases:** To upload a `.db` file exported from `MCPSchemaLoad.html`, click **Update Custom Records & Fields** to refresh all custom records and custom fields in place via SuiteQL, and trigger a LanceDB `.lance` vector rebuild with a live progress bar.
+- **Loading & syncing schema & vector databases:** To upload a `.db` file exported from `MCPSchemaLoad.html`, click **Sync Custom Schema** to refresh all custom records and custom fields in place via SuiteQL, and trigger a LanceDB `.lance` vector rebuild with a live progress bar.
 - **Configuring profiles & guardrails:** To toggle tool categories, apply profile presets (`core`, `readonly`, `developer`, `admin`, `templates_localization`, `all`), or set security guardrails (`disableDestructive`, `disableSdf`, `blockedCategories`, `blockedTools`, `allowedTools`).
 
 ### Input Parameters
