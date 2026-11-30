@@ -118,6 +118,7 @@ async function loadTablesAndFields(sqlitePath: string): Promise<{
     });
 
     try {
+        await db.exec("PRAGMA busy_timeout = 5000;");
         const tables = await db.all<TableRow[]>(
             "SELECT id, label, description, is_custom, include_name FROM tables"
         );
@@ -207,11 +208,23 @@ export async function rebuildVectorDatabaseForPaths(
         vector: vectors[idx]
     }));
 
-    // Replace existing vector database if present
-    await fs.rm(lancePath, { recursive: true, force: true });
-
-    const vectordb = await lancedb.connect(lancePath);
-    await vectordb.createTable(LANCEDB_TABLE_NAME, records, { mode: "overwrite" });
+    // Atomically overwrite the LanceDB table using MVCC (mode: "overwrite") so concurrent
+    // vector searches continue working without downtime while the rebuild finishes,
+    // then prune old MVCC versions so disk space is reclaimed immediately.
+    try {
+        const vectordb = await lancedb.connect(lancePath);
+        const table = await vectordb.createTable(LANCEDB_TABLE_NAME, records, { mode: "overwrite" });
+        try {
+            await table.optimize({ cleanupOlderThan: new Date() });
+        } catch {
+            // Ignore optimization errors
+        }
+    } catch {
+        // Fallback if existing .lance directory was corrupted: remove and recreate cleanly
+        await fs.rm(lancePath, { recursive: true, force: true });
+        const vectordb = await lancedb.connect(lancePath);
+        await vectordb.createTable(LANCEDB_TABLE_NAME, records, { mode: "overwrite" });
+    }
 
     const elapsedSeconds = ((Date.now() - startTime) / 1000).toFixed(2);
 

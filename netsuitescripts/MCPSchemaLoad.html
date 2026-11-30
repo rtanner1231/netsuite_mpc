@@ -141,6 +141,8 @@
         "-5": "partner",
         "-6": "contact",
         "-7": "job",
+        "-8": "entitygroup",
+        "-9": "entity",
         "-10": "item",
         "-20": "calendarevent",
         "-21": "task",
@@ -149,22 +151,51 @@
         "-24": "campaign",
         "-25": "solution",
         "-26": "issue",
+        "-27": "projecttask",
         "-28": "resourceallocation",
+        "-29": "resourceallocation",
         "-30": "transaction",
         "-31": "opportunity",
+        "-33": "note",
+        "-34": "topic",
         "-36": "manufacturingoperationtask",
+        "-100": "transactiontype",
         "-101": "classification",
         "-102": "department",
         "-103": "location",
+        "-104": "entitystatus",
         "-105": "accountingperiod",
+        "-106": "itemtype",
+        "-108": "competitor",
         "-109": "customercategory",
         "-110": "vendorcategory",
+        "-111": "employeetype",
         "-112": "account",
+        "-113": "productversion",
+        "-114": "productbuild",
+        "-115": "product",
+        "-116": "module",
         "-117": "subsidiary",
+        "-118": "role",
+        "-119": "savedsearch",
+        "-120": "emailtemplate",
+        "-121": "promotioncode",
         "-122": "currency",
         "-124": "customfield",
         "-126": "expensecategory",
+        "-127": "expensecategory",
         "-128": "salestaxitem",
+        "-131": "payrollitem",
+        "-132": "revrecschedule",
+        "-135": "taxgroup",
+        "-139": "billingclass",
+        "-141": "billingschedule",
+        "-142": "campaignaudience",
+        "-144": "campaigncategory",
+        "-145": "campaignchannel",
+        "-147": "campaignfamily",
+        "-148": "campaignoffer",
+        "-150": "campaignsearch",
         "-151": "supportcaseissue",
         "-152": "supportcaseorigin",
         "-153": "supportcasepriority",
@@ -172,6 +203,8 @@
         "-157": "contactrole",
         "-158": "contactcategory",
         "-161": "customermessage",
+        "-162": "couponcode",
+        "-163": "customermessage",
         "-177": "jobtype",
         "-180": "notetype",
         "-181": "othernamecategory",
@@ -179,41 +212,93 @@
         "-183": "paymentmethod",
         "-186": "pricelevel",
         "-187": "pricinggroup",
+        "-188": "salesrole",
+        "-189": "taxacct",
+        "-190": "taxtype",
         "-191": "salesrole",
         "-192": "shipitem",
         "-193": "shippingpackage",
         "-199": "term",
         "-201": "unitstype",
         "-203": "winlossreason",
+        "-221": "taxschedule",
+        "-223": "taxperiod",
+        "-225": "nexus",
         "-242": "bin",
         "-245": "shippingstatus",
         "-246": "itemdemandplan",
+        "-247": "itemdemandplan",
+        "-248": "itemsupplyplan",
         "-250": "globalaccountmapping",
         "-251": "itemaccountmapping",
+        "-253": "globalaccountmapping",
         "-254": "apppackage",
         "-255": "appdefinition",
         "-256": "timebill",
+        "-257": "timebill",
         "-260": "inventorydetail",
         "-265": "payrollitem",
         "-266": "inventorynumber",
+        "-281": "timesheet",
+        "-282": "revrectemplate",
         "-289": "address",
         "-290": "charge",
         "-292": "timesheet",
+        "-293": "manufacturingrouting",
         "-294": "manufacturingcosttemplate",
         "-295": "timeentry",
         "-303": "note",
+        "-305": "genericresource",
         "-322": "consolidatedexchangerate",
         "-332": "fairvalueprice",
+        "-333": "billingaccount",
+        "-338": "billingratecard",
         "-362": "usage",
+        "-365": "subscription",
+        "-366": "subscriptionline",
+        "-367": "subscriptionplan",
+        "-368": "priceplan",
+        "-369": "pricebook",
+        "-371": "usage",
+        "-383": "subscriptionterm",
         "-396": "budgetcategory",
         "-400": "nexus",
+        "-402": "inboundshipment",
+        "-405": "merchandisehierarchynode",
         "-420": "budgetimport",
+        "-421": "bomrevision",
         "-422": "bom",
         "-423": "bomrevision",
+        "-442": "itemcollection",
+        "-508": "itemlocationconfiguration",
         "-538": "paymentcard",
         "-539": "paymentcardtoken",
         "-540": "generaltoken",
       };
+
+      const DEFAULT_ENTITY_TABLES = [
+        "customer",
+        "vendor",
+        "employee",
+        "contact",
+        "partner",
+        "job",
+        "entitygroup",
+        "genericresource",
+        "othername",
+        "entity",
+      ];
+
+      const DEFAULT_CRM_TABLES = [
+        "supportcase",
+        "task",
+        "phonecall",
+        "calendarevent",
+        "campaign",
+        "issue",
+        "solution",
+        "projecttask",
+      ];
 
       class SuiteQLMetadataLoader {
         constructor() {
@@ -513,10 +598,100 @@
           };
         }
 
-        // --- Custom Record SuiteQL Extractor ---
+        // --- Custom Record & Custom Field SuiteQL Extractor ---
+
+        resolveNativeTargetTablesForCustomField(row) {
+          const fieldId = (row.id || "").toLowerCase();
+          const fieldCategory = (row.fieldcategory || "").toUpperCase();
+          const recordTypeStr =
+            row.recordtype != null ? String(row.recordtype).trim() : "";
+
+          if (recordTypeStr && NATIVE_RECORD_ID_MAP[recordTypeStr]) {
+            return [NATIVE_RECORD_ID_MAP[recordTypeStr]];
+          }
+          if (fieldCategory === "BODY" || fieldId.startsWith("custbody_")) {
+            return ["transaction"];
+          }
+          if (
+            fieldCategory === "COLUMN" ||
+            fieldCategory === "ITEMOPTION" ||
+            fieldId.startsWith("custcol_")
+          ) {
+            return ["transactionline"];
+          }
+          if (fieldCategory === "ITEM" || fieldId.startsWith("custitem_")) {
+            return ["item"];
+          }
+          if (
+            fieldCategory === "ITEMNUMBER" ||
+            fieldId.startsWith("custitemnumber_")
+          ) {
+            return ["inventorynumber"];
+          }
+          if (fieldCategory === "ENTITY" || fieldId.startsWith("custentity_")) {
+            return DEFAULT_ENTITY_TABLES;
+          }
+          if (
+            fieldCategory === "EVENT" ||
+            fieldCategory === "CRM" ||
+            fieldId.startsWith("custevent_")
+          ) {
+            return DEFAULT_CRM_TABLES;
+          }
+          return [];
+        }
+
+        buildCustomFieldJoinData(tableId, fieldId, row) {
+          const fType = (row.fieldtype || "").toLowerCase();
+          const isListRecord = fType === "list/record" || fType === "select";
+          const isMultiSelect =
+            fType === "multiple select" || fType === "multiselect";
+          const isJoin = isListRecord || isMultiSelect;
+
+          if (!isJoin) return null;
+
+          if (isMultiSelect) {
+            const intermediateTable = `map_${tableId}_${fieldId}`;
+            return [
+              {
+                id: intermediateTable,
+                label: row.target_label
+                  ? `Map (${row.target_label})`
+                  : intermediateTable,
+                joinPairs: [
+                  {
+                    id: "mapone",
+                    label: "Map One",
+                  },
+                ],
+              },
+            ];
+          }
+
+          const targetId =
+            row.target_custom_table ||
+            NATIVE_RECORD_ID_MAP[String(row.target_record_id)] ||
+            (row.target_label
+              ? row.target_label.toLowerCase().replace(/\s+/g, "_")
+              : "");
+          if (!targetId) return null;
+
+          return [
+            {
+              id: targetId,
+              label: row.target_label || "",
+              joinPairs: [
+                {
+                  id: "id",
+                  label: "Internal ID",
+                },
+              ],
+            },
+          ];
+        }
 
         async extractCustomRecordsWithSuiteQL() {
-          this.setStage("Executing SuiteQL for Custom Records", 2);
+          this.setStage("Executing SuiteQL for Custom Records & Fields", 2);
 
           // 1. Fetch Custom Record Types (Tables) including IncludeName
           const tablesSql = `
@@ -533,7 +708,7 @@
           const customTablesRaw = await this.runSuiteQL(tablesSql);
           this.incrementProgress();
 
-          // 2. Fetch Custom Fields and foreign key relationships (Paged)
+          // 2. Fetch all Custom Fields (both custom record fields and standalone native-table custom fields)
           const fieldsSql = `
             SELECT 
               LOWER(src.ScriptID)                          AS tableid,
@@ -541,6 +716,8 @@
               cf.Name                                      AS label,
               nvl(cf.aidescription,cf.Description)         AS description,
               cf.FieldValueType                            AS fieldtype,
+              cf.FieldType                                 AS fieldcategory,
+              cf.RecordType                                AS recordtype,
               CASE 
                 WHEN LOWER(cf.FieldValueType) IN ('list/record', 'multiple select') THEN 1 
                 ELSE 0 
@@ -549,21 +726,21 @@
               LOWER(NVL(tgt.ScriptID, tgt_list.ScriptID))  AS target_custom_table,
               BUILTIN.DF(cf.FieldValueTypeRecord)          AS target_label
             FROM 
-              CustomRecordType src
-            INNER JOIN 
-              CustomField cf ON cf.RecordType = src.InternalID
+              CustomField cf
+            LEFT JOIN 
+              CustomRecordType src ON cf.RecordType = src.InternalID
             LEFT JOIN 
               CustomRecordType tgt ON tgt.InternalID = cf.FieldValueTypeRecord
             LEFT JOIN 
               CustomList tgt_list ON tgt_list.InternalID = cf.FieldValueTypeRecord
             ORDER BY 
-              src.ScriptID, cf.ScriptID
+              cf.ScriptID
           `;
           const customFieldsRaw = await this.runSuiteQL(fieldsSql);
           this.incrementProgress();
 
           console.log(
-            `Retrieved ${customFieldsRaw.length} total custom fields across all custom records.`,
+            `Retrieved ${customFieldsRaw.length} total custom fields across custom and native records.`,
           );
 
           // Standard built-in fields injected by NetSuite into every custom record
@@ -615,6 +792,8 @@
           }));
 
           const customFieldsObject = {};
+          const nativeCustomFieldsObject = {};
+          const seenNativeFieldPerTable = new Set();
 
           // Seed standard fields, respecting the include_name flag for the "name" field
           customTables.forEach((t) => {
@@ -631,65 +810,52 @@
           customFieldsRaw.forEach((row) => {
             const tableId = (row.tableid || "").toLowerCase();
             const fieldId = (row.id || "").toLowerCase();
-            if (!customFieldsObject[tableId]) {
-              customFieldsObject[tableId] = { fields: [] };
-            }
+            if (!fieldId) return;
 
-            const fType = (row.fieldtype || "").toLowerCase();
-            const isListRecord = fType === "list/record";
-            const isMultiSelect = fType === "multiple select";
-            const isJoin = isListRecord || isMultiSelect;
-
-            let joinData = null;
-            if (isJoin) {
-              if (isMultiSelect) {
-                const intermediateTable = `map_${tableId}_${fieldId}`;
-                joinData = [
-                  {
-                    id: intermediateTable,
-                    label: row.target_label
-                      ? `Map (${row.target_label})`
-                      : intermediateTable,
-                    joinPairs: [
-                      {
-                        id: "mapone",
-                        label: "Map One",
-                      },
-                    ],
-                  },
-                ];
-              } else {
-                const targetId =
-                  row.target_custom_table ||
-                  NATIVE_RECORD_ID_MAP[String(row.target_record_id)] ||
-                  (row.target_label
-                    ? row.target_label.toLowerCase().replace(/\s+/g, "_")
-                    : "");
-                joinData = [
-                  {
-                    id: targetId,
-                    label: row.target_label || "",
-                    joinPairs: [
-                      {
-                        id: "id",
-                        label: "Internal ID",
-                      },
-                    ],
-                  },
-                ];
+            if (tableId) {
+              if (!customFieldsObject[tableId]) {
+                customFieldsObject[tableId] = { fields: [] };
               }
-            }
+              const joinData = this.buildCustomFieldJoinData(
+                tableId,
+                fieldId,
+                row,
+              );
+              customFieldsObject[tableId].fields.push({
+                id: fieldId,
+                label: row.label || "",
+                description: row.description || "",
+                fieldType: row.fieldtype || "",
+                joins: joinData,
+              });
+            } else {
+              const targetNativeTables =
+                this.resolveNativeTargetTablesForCustomField(row);
+              targetNativeTables.forEach((nativeTableId) => {
+                const dedupKey = `${nativeTableId}:${fieldId}`;
+                if (seenNativeFieldPerTable.has(dedupKey)) return;
+                seenNativeFieldPerTable.add(dedupKey);
 
-            customFieldsObject[tableId].fields.push({
-              id: fieldId,
-              label: row.label || "",
-              description: row.description || "",
-              fieldType: row.fieldtype || "",
-              joins: joinData,
-            });
+                if (!nativeCustomFieldsObject[nativeTableId]) {
+                  nativeCustomFieldsObject[nativeTableId] = { fields: [] };
+                }
+                const joinData = this.buildCustomFieldJoinData(
+                  nativeTableId,
+                  fieldId,
+                  row,
+                );
+                nativeCustomFieldsObject[nativeTableId].fields.push({
+                  id: fieldId,
+                  label: row.label || "",
+                  description: row.description || "",
+                  fieldType: row.fieldtype || "",
+                  joins: joinData,
+                });
+              });
+            }
           });
 
-          return { customTables, customFieldsObject };
+          return { customTables, customFieldsObject, nativeCustomFieldsObject };
         }
 
         // --- Processing & DB Generation ---
@@ -928,9 +1094,42 @@
             allFieldsObject = { ...allFieldsObject, ...tableFields };
           }
 
-          // 2. Process Custom Records via Paged SuiteQL
-          const { customTables, customFieldsObject } =
-            await this.extractCustomRecordsWithSuiteQL();
+          // 2. Process Custom Records & Standalone Native Custom Fields via Paged SuiteQL
+          const {
+            customTables,
+            customFieldsObject,
+            nativeCustomFieldsObject,
+          } = await this.extractCustomRecordsWithSuiteQL();
+
+          // Merge standalone custom fields into native tables (updating descriptions/joins or appending if missing)
+          for (const [nativeTableId, nativeCustomData] of Object.entries(
+            nativeCustomFieldsObject || {},
+          )) {
+            if (!allFieldsObject[nativeTableId]) continue;
+            const existingById = new Map(
+              allFieldsObject[nativeTableId].fields.map((f) => [
+                f.id.toLowerCase(),
+                f,
+              ]),
+            );
+            for (const cf of nativeCustomData.fields) {
+              const existing = existingById.get(cf.id.toLowerCase());
+              if (existing) {
+                if (!existing.description && cf.description) {
+                  existing.description = cf.description;
+                }
+                if (
+                  (!existing.joins || existing.joins.length === 0) &&
+                  cf.joins
+                ) {
+                  existing.joins = cf.joins;
+                }
+              } else {
+                allFieldsObject[nativeTableId].fields.push(cf);
+                existingById.set(cf.id.toLowerCase(), cf);
+              }
+            }
+          }
 
           const allTables = [...enrichedNativeTables, ...customTables];
           const combinedFieldsObject = {
@@ -945,21 +1144,31 @@
         async startCustomRecords() {
           await this.loadExistingDatabase();
 
-          // 1. Extract fresh custom records and custom fields from NetSuite
-          const { customTables, customFieldsObject } =
-            await this.extractCustomRecordsWithSuiteQL();
+          // 1. Extract fresh custom records and custom fields (both custom record & native table fields) from NetSuite
+          const {
+            customTables,
+            customFieldsObject,
+            nativeCustomFieldsObject,
+          } = await this.extractCustomRecordsWithSuiteQL();
 
-          this.setStage("Syncing Custom Records into Database", 1);
+          this.setStage("Syncing Custom Records & Fields into Database", 1);
 
-          // 2. Identify existing custom tables to calculate stats (additions, removals, updates)
+          // 2. Identify existing custom tables and native tables to calculate stats
           const existingRes = this.db.exec(
-            "SELECT LOWER(id) FROM tables WHERE is_custom = 1 OR LOWER(id) LIKE 'customrecord%'",
+            "SELECT LOWER(id), is_custom FROM tables",
           );
           const existingCustomIds = new Set();
+          const existingNativeIds = new Set();
           if (existingRes.length > 0 && existingRes[0].values) {
-            existingRes[0].values.forEach((row) =>
-              existingCustomIds.add(row[0]),
-            );
+            existingRes[0].values.forEach((row) => {
+              const idLower = String(row[0] || "").toLowerCase();
+              const isCustomFlag = row[1] === 1 || idLower.startsWith("customrecord");
+              if (isCustomFlag) {
+                existingCustomIds.add(idLower);
+              } else {
+                existingNativeIds.add(idLower);
+              }
+            });
           }
 
           const currentCustomIds = new Set(
@@ -977,6 +1186,8 @@
           });
 
           const updatedCount = customTables.length - addedCount;
+          let nativeTablesUpdated = 0;
+          let nativeCustomFieldsSynced = 0;
 
           // 3. Update Database inside an atomic transaction
           this.db.run("BEGIN TRANSACTION;");
@@ -1004,7 +1215,7 @@
           }
           stmtTable.free();
 
-          // Insert all current custom table fields
+          // Insert all current custom table fields and refresh native table custom fields
           const stmtField = this.db.prepare(
             "INSERT INTO tablefields (tableid, id, label, description, joins, fieldtype) VALUES (?, ?, ?, ?, ?, ?)",
           );
@@ -1024,6 +1235,43 @@
               ]);
             }
           }
+
+          // Replace custom fields on existing native tables while leaving all native columns intact
+          this.db.run(`
+            DELETE FROM tablefields
+            WHERE NOT (LOWER(tableid) LIKE 'customrecord%')
+              AND (
+                LOWER(id) LIKE 'custbody_%'
+                OR LOWER(id) LIKE 'custcol_%'
+                OR LOWER(id) LIKE 'custentity_%'
+                OR LOWER(id) LIKE 'custitem_%'
+                OR LOWER(id) LIKE 'custevent_%'
+                OR LOWER(id) LIKE 'custrecord_%'
+                OR LOWER(id) LIKE 'custitemnumber_%'
+              );
+          `);
+
+          for (const [nativeTableId, tableData] of Object.entries(
+            nativeCustomFieldsObject || {},
+          )) {
+            if (!existingNativeIds.has(nativeTableId)) continue;
+            if (!tableData.fields || tableData.fields.length === 0) continue;
+            nativeTablesUpdated++;
+            for (const f of tableData.fields) {
+              const joinsStr =
+                f.joins && f.joins.length > 0 ? JSON.stringify(f.joins) : null;
+              stmtField.run([
+                nativeTableId,
+                f.id,
+                f.label || "",
+                f.description || "",
+                joinsStr,
+                f.fieldType || "",
+              ]);
+              nativeCustomFieldsSynced++;
+            }
+          }
+
           stmtField.free();
 
           this.db.run("COMMIT;");
@@ -1036,6 +1284,8 @@
             added: addedCount,
             updated: updatedCount,
             removed: removedCount,
+            nativeTablesUpdated,
+            nativeCustomFieldsSynced,
             directSaved,
           };
         }
@@ -1290,7 +1540,7 @@
               this.ui.downloadBtn.disabled = false;
             } else if (mode === "custom_all") {
               const stats = await this.startCustomRecords();
-              const summaryMsg = `Custom records sync complete! (${stats.total} total: ${stats.updated} updated, ${stats.added} added, ${stats.removed} removed)`;
+              const summaryMsg = `Custom schema sync complete! (${stats.total} custom records: ${stats.updated} updated, ${stats.added} added, ${stats.removed} removed; ${stats.nativeCustomFieldsSynced} native custom fields across ${stats.nativeTablesUpdated} native tables)`;
               if (this.fileHandle && stats.directSaved) {
                 this.setStage(
                   `${summaryMsg} - Database file updated in-place successfully!`,
@@ -1368,7 +1618,7 @@
             value="custom_all"
             onchange="toggleMode()"
           />
-          Update All Custom Records</label
+          Update All Custom Records &amp; Fields</label
         >
         <label
           ><input

@@ -77,3 +77,7 @@
    - Removes any object ID from `manifest.xml` `<dependencies><objects>` if that object is itself part of the current deployment batch.
    - Stages all `<scriptId>.xml` files into `<tempDir>/Objects/`, lists all of them in `<tempDir>/deploy.xml`, and runs a **single** `suitecloud project:deploy` command to deploy the entire batch at once.
    - If `saveToProject` resolves to `true`, syncs every deployed XML file and `manifest.xml` dependency back to your local project.
+
+5. **Optional Post-Upsert SQLite & LanceDB Schema Sync (`runPostUpsertSchemaSyncIfEnabled` in `src/utils/customSchemaSync.ts`):**
+   - If **`autoSyncCustomSchemaToSqlite`** is enabled in your project configuration (`config.json` / `.netsuitemcp.json`), the tool queries NetSuite via SuiteQL for the deployed custom field `scriptId`(s) and atomically updates those field definitions (and their join metadata) on their target native table(s) (`transaction`, `transactionline`, `customer`, `item`, `account`, etc.) inside `<MCP_DIR>/<Environment>.db`.
+   - If **`autoRebuildVectorDbOnSchemaSync`** is also enabled, it re-computes the embeddings only for the affected native table(s) and incrementally updates those rows in `<MCP_DIR>/<Environment>.lance`.

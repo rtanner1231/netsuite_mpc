@@ -103,6 +103,7 @@ async function fetchFromDatabase(schemaPath: string, table_id: string): Promise<
     });
 
     try {
+        await db.exec("PRAGMA busy_timeout = 5000;");
         const tableInfo = await db.get(
             'SELECT id, label, description, is_custom, include_name FROM tables WHERE id = ?',
             [table_id]

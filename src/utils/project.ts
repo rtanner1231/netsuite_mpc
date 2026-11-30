@@ -56,6 +56,19 @@ export interface ProjectConfig {
      * - "type": `<sdfSourceDir>/Objects/<rootElement>/<scriptId>.xml`
      */
     objectsFolderStrategy?: ObjectsFolderStrategy;
+    /**
+     * Whether to automatically query NetSuite via SuiteQL and update the active environment's
+     * local SQLite schema database (`<environment>.db`) in-place after creating or updating
+     * a Custom Record Type (`netsuite_upsert_custom_record_type`) or Custom Field (`netsuite_upsert_custom_field`).
+     * Defaults to false.
+     */
+    autoSyncCustomSchemaToSqlite?: boolean;
+    /**
+     * Whether to automatically update the modified table embedding(s) in the active environment's
+     * local LanceDB vector database (`<environment>.lance`) after `autoSyncCustomSchemaToSqlite` completes.
+     * Requires `autoSyncCustomSchemaToSqlite` to be true. Defaults to false.
+     */
+    autoRebuildVectorDbOnSchemaSync?: boolean;
 }
 
 export interface BuildOptions {
@@ -159,6 +172,20 @@ const extractProjectConfigSection = (raw: Record<string, any> | null): Partial<P
     ) {
         result.objectsFolderStrategy = candidate.objectsFolderStrategy;
     }
+    if (typeof candidate.autoSyncCustomSchemaToSqlite === "boolean") {
+        result.autoSyncCustomSchemaToSqlite = candidate.autoSyncCustomSchemaToSqlite;
+    } else if (candidate.autoSyncCustomSchemaToSqlite === "true") {
+        result.autoSyncCustomSchemaToSqlite = true;
+    } else if (candidate.autoSyncCustomSchemaToSqlite === "false") {
+        result.autoSyncCustomSchemaToSqlite = false;
+    }
+    if (typeof candidate.autoRebuildVectorDbOnSchemaSync === "boolean") {
+        result.autoRebuildVectorDbOnSchemaSync = candidate.autoRebuildVectorDbOnSchemaSync;
+    } else if (candidate.autoRebuildVectorDbOnSchemaSync === "true") {
+        result.autoRebuildVectorDbOnSchemaSync = true;
+    } else if (candidate.autoRebuildVectorDbOnSchemaSync === "false") {
+        result.autoRebuildVectorDbOnSchemaSync = false;
+    }
 
     return result;
 };
@@ -176,7 +203,9 @@ export const getProjectConfig = async (projectRoot: string): Promise<ProjectConf
         buildBeforeUpload: "auto",
         buildCommand: "npm run build",
         saveObjectsToProject: "auto",
-        objectsFolderStrategy: "branch"
+        objectsFolderStrategy: "branch",
+        autoSyncCustomSchemaToSqlite: false,
+        autoRebuildVectorDbOnSchemaSync: false
     };
 
     const globalJson = await readJsonFileIfExists(APP_CONFIG_PATH);

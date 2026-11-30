@@ -18,6 +18,7 @@ import {
     normalizeCustomFieldCategory,
     normalizeCustomFieldScriptId
 } from "../utils/customFields.js";
+import { runPostUpsertSchemaSyncIfEnabled } from "../utils/customSchemaSync.js";
 
 type UpsertCustomFieldsArgs = {
     fields?: UpsertCustomFieldInput[];
@@ -322,11 +323,16 @@ export const upsertCustomFieldTool: ToolDefinition = {
                             ? `\n[Upsert Summary: ${summaryParts.join(" | ")}]`
                             : "";
 
+                    const schemaSyncNote = await runPostUpsertSchemaSyncIfEnabled({
+                        projectConfig,
+                        customFieldInputs: fieldsToProcess
+                    });
+
                     return {
                         content: [
                             {
                                 type: "text",
-                                text: `${output}${summaryNote}`
+                                text: `${output}${summaryNote}${schemaSyncNote}`
                             }
                         ]
                     };

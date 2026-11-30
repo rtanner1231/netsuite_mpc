@@ -376,6 +376,28 @@ export const PROJECT_CONFIG_FIELDS: FieldSchema[] = [
             { value: "type", label: "Object Type (Objects/<type>/<scriptId>.xml)" }
         ],
         helpText: "Determines where new SDF object XML files are saved under Objects/ when copied to the local project. Existing object files are always updated in-place."
+    },
+    {
+        key: "autoSyncCustomSchemaToSqlite",
+        label: "Auto-Sync Custom Schema to SQLite on Upsert",
+        type: "select",
+        defaultValue: "false",
+        options: [
+            { value: "false", label: "False (Disabled)" },
+            { value: "true", label: "True (Sync Custom Record / Field to SQLite after Upsert)" }
+        ],
+        helpText: "When enabled, automatically queries NetSuite via SuiteQL and updates the modified custom record type or custom field in the active environment's local SQLite schema database (<environment>.db) whenever netsuite_upsert_custom_record_type or netsuite_upsert_custom_field succeeds."
+    },
+    {
+        key: "autoRebuildVectorDbOnSchemaSync",
+        label: "Auto-Update Vector Database After Schema Sync",
+        type: "select",
+        defaultValue: "false",
+        options: [
+            { value: "false", label: "False (Disabled)" },
+            { value: "true", label: "True (Update Vector Embeddings after SQLite Sync)" }
+        ],
+        helpText: "When enabled (requires Auto-Sync Custom Schema to SQLite), automatically re-embeds and updates the modified table(s) in the active environment's local LanceDB vector database (<environment>.lance) immediately after the SQLite schema is synced."
     }
 ];
 

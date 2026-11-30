@@ -85,3 +85,7 @@
 4. **Automatic `manifest.xml` Dependency Collection & Deployment:**
    - `collectDependenciesFromCustomRecordFields` scans all `<selectrecordtype>`, `<subtab>`, and `<parentsubtab>` nodes across all fields on the record for custom object references (`customrecord_*`, `customlist_*`, `custtab_*`, `customsegment_*`, `customtransaction_*`, excluding self-references to `scriptId`) and injects them into `<tempDir>/manifest.xml` under `<dependencies><objects>`.
    - Deploys via `deployObjectFromTempProject` (`suitecloud project:deploy --accountspecificvalues WARNING`) and, if `saveToProject` resolves to `true`, syncs `<scriptId>.xml` and `manifest.xml` dependencies into your local workspace.
+
+5. **Optional Post-Upsert SQLite & LanceDB Schema Sync (`runPostUpsertSchemaSyncIfEnabled` in `src/utils/customSchemaSync.ts`):**
+   - If **`autoSyncCustomSchemaToSqlite`** is enabled in your project configuration (`config.json` / `.netsuitemcp.json`), the tool queries NetSuite via SuiteQL for the newly created/updated `<scriptId>` (`CustomRecordType` and `CustomField`) and atomically updates that table and its fields in place inside `<MCP_DIR>/<Environment>.db`.
+   - If **`autoRebuildVectorDbOnSchemaSync`** is also enabled, it immediately re-computes the embedding for `<scriptId>` and incrementally upserts that row in `<MCP_DIR>/<Environment>.lance` so [`netsuite_search_tables`](./netsuite_search_tables.md) and [`netsuite_get_fields`](./netsuite_get_fields.md) reflect the change immediately without requiring a full vector database rebuild.

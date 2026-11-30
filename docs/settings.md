@@ -75,9 +75,10 @@ The server starts a local-only HTTP server bound to `127.0.0.1` (default port `4
    - Switch to the **Resources** tab at the top of the UI to download the exact version-matched NetSuite files (**Download `rl_mcp_services.js`** and **Download `MCPSchemaLoad.html`**) directly from the running MCP package.
    - Click **Test Connection** on any environment tab to immediately test your OAuth 1.0a credentials and MCP RESTlet deployment (`SELECT 1 AS ping` via `RUN_SUITE_QL`) before saving.
 3. **Manage Schema (`.db`) & Vector (`.lance`) Databases:**
-   - **Load SQLite Database (.db)...**: Pick a `.db` file downloaded from `MCPSchemaLoad.html` (up to 250 MB). The server verifies the SQLite 3 header, checks that the `tables` and `tablefields` tables exist, reports the total table and field counts, and atomically saves it to `<MCP_DIR>/<Environment>.db`.
-   - **Download Existing .db**: Download the environment's current `<Environment>.db` file to your machine so you can pass it into `MCPSchemaLoad.html` for incremental custom record or single-table updates.
-   - **Build / Rebuild Vector Database (.lance)**: Triggers a background vector embedding build (`Xenova/bge-small-en-v1.5`) from `<Environment>.db` and displays a live progress bar showing the phase, indexed table count, and elapsed time.
+   - **Load / Replace SQLite Database...**: Pick a `.db` file downloaded from `MCPSchemaLoad.html` (up to 250 MB). The server verifies the SQLite 3 header, checks that the `tables` and `tablefields` tables exist, reports the total table count (with a breakdown of **native vs. custom** tables) and field count, and atomically saves it to `<MCP_DIR>/<Environment>.db`.
+   - **Update Custom Records & Fields**: Queries NetSuite directly via SuiteQL (using the environment's RESTlet credentials) and updates all Custom Record Types (`customrecord_*`), custom record fields (`custrecord_*`), and standalone custom fields on native tables (`custbody_*`, `custcol_*`, `custentity_*`, `custitem_*`, `custevent_*`, `custrecord_*`, `custitemnumber_*`) **in place** inside `<Environment>.db` in seconds—without needing to open `MCPSchemaLoad.html` in NetSuite.
+   - **Download SQLite Database**: Download the environment's current `<Environment>.db` file to your machine so you can pass it into `MCPSchemaLoad.html` for single-table native updates if needed.
+   - **Build / Rebuild Vector Database**: Triggers a background vector embedding build (`Xenova/all-MiniLM-L6-v2`) from `<Environment>.db` and displays a live progress bar showing the phase, indexed table count, and elapsed time.
 4. **Configure Tool Profiles & Guardrails:**
    - Select the active **Environment** and **Profile** at the top of the UI, or create custom profiles per environment using one-click **Profile Presets**, category switches, hard guardrails, guardrail exceptions, and per-tool overrides.
 5. **Configure Global Project & SDF Object Defaults:**
@@ -231,6 +232,8 @@ You can configure global defaults under the `"project"` key in `config.json` (or
 | `tsconfigPath` | `string` | `"tsconfig.json"` | Relative path to `tsconfig.json` from the project root. |
 | `saveObjectsToProject` | `"auto"` \| `boolean` | `"auto"` | Controls whether SDF object XML files (and companion template/translation files + `manifest.xml` dependencies) deployed via the isolated temporary SDF project are copied back into your local project:<br>• `"auto"`: Copies to `<sdfSourceDir>/Objects/...` if `manifest.xml` or `Objects/` exists in your local project.<br>• `true`: Always copies deployed XML files into the local project.<br>• `false`: Never copies (deploys to NetSuite in the background only). |
 | `objectsFolderStrategy` | `"branch"` \| `"flat"` \| `"type"` | `"branch"` | Determines where **new** SDF object XML files are saved under `<sdfSourceDir>/Objects/` when synced to your local project:<br>• `"branch"`: `Objects/<git_branch>/<scriptId>.xml` (falls back to `Objects/<scriptId>.xml` if not in a git repo).<br>• `"flat"`: `Objects/<scriptId>.xml`<br>• `"type"`: `Objects/<rootXmlElement>/<scriptId>.xml` (e.g., `Objects/customrecordtype/customrecord_foo.xml`). |
+| `autoSyncCustomSchemaToSqlite` | `boolean` | `false` | When `true`, automatically queries NetSuite via SuiteQL and updates the modified custom record type (`customrecord_*`) or standalone custom field(s) (`custbody_*`, `custcol_*`, `custentity_*`, `custitem_*`, `custevent_*`, `custrecord_*`, `custitemnumber_*`) in the active environment's local SQLite schema database (`<Environment>.db`) whenever `netsuite_upsert_custom_record_type` or `netsuite_upsert_custom_field` succeeds. |
+| `autoRebuildVectorDbOnSchemaSync` | `boolean` | `false` | When `true` (requires `autoSyncCustomSchemaToSqlite: true`; disabled in the UI when `autoSyncCustomSchemaToSqlite` is `false`), automatically re-embeds and incrementally updates the modified table(s) in the active environment's local LanceDB vector database (`<Environment>.lance`) immediately after the SQLite schema sync completes. |
 
 ### Project & TypeScript Path Resolution
 
@@ -257,7 +260,7 @@ When `saveObjectsToProject` resolves to `true` (or when `saveToProject: true` is
 
 You can override any `"project"` setting on a per-repository basis. The server merges project configuration in the following order of precedence (lowest to highest):
 
-1. Built-in defaults (`buildBeforeUpload: "auto"`, `buildCommand: "npm run build"`, `saveObjectsToProject: "auto"`, `objectsFolderStrategy: "branch"`)
+1. Built-in defaults (`buildBeforeUpload: "auto"`, `buildCommand: "npm run build"`, `saveObjectsToProject: "auto"`, `objectsFolderStrategy: "branch"`, `autoSyncCustomSchemaToSqlite: false`, `autoRebuildVectorDbOnSchemaSync: false`)
 2. Global `~/.config/netsuite_mcp/config.json` (`"project"` section)
 3. `<projectRoot>/package.json` (`"netsuiteMcp"` field)
 4. `<projectRoot>/project.json` (`"netsuiteMcp"` field)
@@ -456,7 +459,9 @@ If you prefer editing the JSON files directly in `~/.config/netsuite_mcp/` (macO
     "jsOutDir": "dist/FileCabinet/SuiteScripts",
     "tsconfigPath": "tsconfig.json",
     "saveObjectsToProject": "auto",
-    "objectsFolderStrategy": "branch"
+    "objectsFolderStrategy": "branch",
+    "autoSyncCustomSchemaToSqlite": false,
+    "autoRebuildVectorDbOnSchemaSync": false
   },
   "objectDefaults": {
     "RECORD": {

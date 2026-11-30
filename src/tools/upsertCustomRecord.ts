@@ -22,6 +22,7 @@ import {
     normalizeCustomRecordFieldScriptId,
     normalizeCustomRecordScriptId
 } from "../utils/customRecords.js";
+import { runPostUpsertSchemaSyncIfEnabled } from "../utils/customSchemaSync.js";
 import { create } from "xmlbuilder2";
 
 type RecordUpsertCustomRecord = {
@@ -517,7 +518,12 @@ export const upsertCustomRecordTypeTool: ToolDefinition = {
                                 ? `\n[Upsert Summary (updated '${scriptId}'): ${summaryParts.join(" | ")}]`
                                 : `\n[Upsert Summary (updated '${scriptId}'): Updated record header properties]`;
 
-                        return { content: [{ type: "text", text: `${output}${summaryNote}` }] };
+                        const schemaSyncNote = await runPostUpsertSchemaSyncIfEnabled({
+                            projectConfig,
+                            customRecordScriptId: scriptId
+                        });
+
+                        return { content: [{ type: "text", text: `${output}${summaryNote}${schemaSyncNote}` }] };
                     }
 
                     // 3. CREATE FLOW: custom record does not exist yet in NetSuite
@@ -601,7 +607,12 @@ export const upsertCustomRecordTypeTool: ToolDefinition = {
 
                     const createdSummary = `\n[Upsert Summary (created '${scriptId}'): Created custom record with ${mappedFields.length} custom field(s)]`;
 
-                    return { content: [{ type: "text", text: `${output}${createdSummary}` }] };
+                    const schemaSyncNote = await runPostUpsertSchemaSyncIfEnabled({
+                        projectConfig,
+                        customRecordScriptId: scriptId
+                    });
+
+                    return { content: [{ type: "text", text: `${output}${createdSummary}${schemaSyncNote}` }] };
                 }
             );
         } catch (error: any) {

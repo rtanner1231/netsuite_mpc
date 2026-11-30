@@ -125,21 +125,24 @@ Schema discovery tools (`netsuite_search_tables`, `netsuite_get_fields`, `netsui
 ### Step 2: Run an Extraction Mode
 `MCPSchemaLoad.html` offers three modes:
 
-1. **Full Schema Export (Initial Setup):**
-   - Extracts all native NetSuite tables and join metadata from the Records Catalog, plus all Custom Record Types (`CustomRecordType`) and Custom Fields (`CustomField`) via SuiteQL.
+1. **Full Schema Export (Initial Setup & NetSuite Version Upgrades):**
+   - Extracts all native NetSuite tables and join metadata from the Records Catalog, plus all Custom Record Types (`CustomRecordType`) and all Custom Fields (`CustomField`, including custom fields on native tables) via SuiteQL.
    - Enter your environment name (e.g., `Sandbox` or `Prod`), click **Run Extraction**, wait for `100%`, and click **Download SQLite Database**.
-2. **Update All Custom Records:**
-   - Refreshes all custom record types and custom fields in an existing `.db` file via SuiteQL without re-scraping all native tables.
-   - Select your existing `<Environment>.db` file (in Chromium browsers like Chrome/Edge, you can click **Select & Link Local File** to overwrite `~/.config/netsuite_mcp/<Environment>.db` in-place, or download a copy via **Download Existing .db** in the MCP Settings UI first).
+2. **Update All Custom Records & Fields:**
+   - Refreshes all custom record types (`customrecord_*`), custom record fields (`custrecord_*`), and standalone custom fields on native tables (`custbody_*`, `custcol_*`, `custentity_*`, `custitem_*`, `custevent_*`, `custrecord_*`, `custitemnumber_*`) in an existing `.db` file via SuiteQL without re-scraping all native tables.
+   - *(Tip: Once you have loaded an initial `.db` file in the MCP Settings UI, you no longer need to open `MCPSchemaLoad.html` for custom record or custom field updates—simply click **Update Custom Records & Fields** directly in the MCP Settings UI (`/open-settings`) to update `<Environment>.db` in-place via your RESTlet!)*
 3. **Single Table Update:**
    - Re-fetches and updates a single native table or custom record (e.g., `transaction` or `customrecord_my_record`) inside an existing `.db` file.
 
-### Step 3: Load the Database in the MCP Settings UI
+### Step 3: Load & Sync the Database in the MCP Settings UI
 1. Open the MCP Settings UI via `/open-settings` (`netsuite_open_settings`).
-2. Select your environment tab and scroll to **Schema & Vector Databases**.
-3. Click **Load SQLite Database (.db)...** and choose the downloaded `.db` file.
-   - The server validates that the file is a valid SQLite 3 database containing the `tables` and `tablefields` tables, places it in your configuration directory, and renames it to `<Environment>.db` automatically.
-4. Click **Build / Rebuild Vector Database (.lance)** to index the schema into embeddings for `netsuite_search_tables`.
+2. Select your environment tab and scroll to **Schema & Vector Database**.
+3. Click **Load SQLite Database...** and choose the downloaded `.db` file.
+   - The server validates that the file is a valid SQLite 3 database containing the `tables` and `tablefields` tables, places it in your configuration directory, and renames it to `<Environment>.db` automatically (displaying the total, native, and custom table counts).
+4. Click **Build / Rebuild Vector Database** to index the schema into embeddings for `netsuite_search_tables`.
+5. **Keeping Custom Records & Custom Fields Up to Date:**
+   - At any time, click **Update Custom Records & Fields** in the Settings UI to pull the latest custom record types and custom fields (across both custom and native tables) from NetSuite via SuiteQL and update `<Environment>.db` in place.
+   - You can also enable **Auto-Sync Custom Schema to SQLite on Upsert** (`autoSyncCustomSchemaToSqlite`) and **Auto-Update Vector Database After Schema Sync** (`autoRebuildVectorDbOnSchemaSync`) under **Global & SDF Defaults > Project & Build Defaults** so that [`netsuite_upsert_custom_record_type`](./tools/netsuite_upsert_custom_record_type.md) and [`netsuite_upsert_custom_field`](./tools/netsuite_upsert_custom_field.md) automatically update `<Environment>.db` and `<Environment>.lance` whenever the AI creates or modifies custom records or fields.
 
 ---
 

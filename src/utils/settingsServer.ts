@@ -38,6 +38,7 @@ import { renderSettingsHtml } from "./settingsHtml.js";
 import { callNetsuiteRestletWithCredentials } from "./api.js";
 import { getLanceDbPath, getSqliteDbPath } from "./vectorDb.js";
 import { getRebuildState, startBackgroundRebuild } from "../tools/rebuildVectorDatabase.js";
+import { syncCustomSchemaInSqlite } from "./customSchemaSync.js";
 
 interface SettingsServerInstance {
     server: http.Server;
@@ -226,7 +227,13 @@ const validateEnvNameForFilename = (envName: string): string => {
     return trimmed;
 };
 
-const inspectSqliteTableCount = async (sqlitePath: string): Promise<number | null> => {
+const inspectSqliteDatabaseCounts = async (
+    sqlitePath: string
+): Promise<{
+    tableCount: number | null;
+    nativeTableCount: number | null;
+    customTableCount: number | null;
+}> => {
     let db;
     try {
         db = await open({
@@ -234,10 +241,39 @@ const inspectSqliteTableCount = async (sqlitePath: string): Promise<number | nul
             driver: sqlite3.Database,
             mode: sqlite3.OPEN_READONLY
         });
-        const row = await db.get<{ cnt: number }>("SELECT COUNT(*) as cnt FROM tables");
-        return typeof row?.cnt === "number" ? row.cnt : null;
+        await db.exec("PRAGMA busy_timeout = 5000;");
+        try {
+            const row = await db.get<{ total_cnt: number; custom_cnt: number }>(
+                "SELECT COUNT(*) AS total_cnt, SUM(CASE WHEN is_custom = 1 OR LOWER(id) LIKE 'customrecord%' THEN 1 ELSE 0 END) AS custom_cnt FROM tables"
+            );
+            const total = typeof row?.total_cnt === "number" ? row.total_cnt : null;
+            const custom = typeof row?.custom_cnt === "number" ? row.custom_cnt : (total === 0 ? 0 : null);
+            const native = total !== null && custom !== null ? Math.max(0, total - custom) : null;
+            return {
+                tableCount: total,
+                nativeTableCount: native,
+                customTableCount: custom
+            };
+        } catch {
+            // Fallback if `is_custom` column is missing on an older DB
+            const row = await db.get<{ total_cnt: number; custom_cnt: number }>(
+                "SELECT COUNT(*) AS total_cnt, SUM(CASE WHEN LOWER(id) LIKE 'customrecord%' THEN 1 ELSE 0 END) AS custom_cnt FROM tables"
+            );
+            const total = typeof row?.total_cnt === "number" ? row.total_cnt : null;
+            const custom = typeof row?.custom_cnt === "number" ? row.custom_cnt : (total === 0 ? 0 : null);
+            const native = total !== null && custom !== null ? Math.max(0, total - custom) : null;
+            return {
+                tableCount: total,
+                nativeTableCount: native,
+                customTableCount: custom
+            };
+        }
     } catch {
-        return null;
+        return {
+            tableCount: null,
+            nativeTableCount: null,
+            customTableCount: null
+        };
     } finally {
         if (db) {
             try {
@@ -287,6 +323,8 @@ const getEnvironmentDatabaseStatus = async (envNameRaw: string) => {
     let sqliteSize = 0;
     let sqliteModifiedAt: number | null = null;
     let sqliteTableCount: number | null = null;
+    let sqliteNativeTableCount: number | null = null;
+    let sqliteCustomTableCount: number | null = null;
 
     try {
         const st = await fs.stat(sqlitePath);
@@ -294,7 +332,10 @@ const getEnvironmentDatabaseStatus = async (envNameRaw: string) => {
             sqliteExists = true;
             sqliteSize = st.size;
             sqliteModifiedAt = st.mtimeMs;
-            sqliteTableCount = await inspectSqliteTableCount(sqlitePath);
+            const counts = await inspectSqliteDatabaseCounts(sqlitePath);
+            sqliteTableCount = counts.tableCount;
+            sqliteNativeTableCount = counts.nativeTableCount;
+            sqliteCustomTableCount = counts.customTableCount;
         }
     } catch {
         sqliteExists = false;
@@ -322,6 +363,8 @@ const getEnvironmentDatabaseStatus = async (envNameRaw: string) => {
         sqliteSize,
         sqliteModifiedAt,
         sqliteTableCount,
+        sqliteNativeTableCount,
+        sqliteCustomTableCount,
         lanceExists,
         lanceModifiedAt,
         rebuildState
@@ -680,6 +723,98 @@ const ensureSettingsServerRunning = async (
                     success: true,
                     rebuildState: jobState
                 });
+                return;
+            }
+
+            if (req.method === "POST" && parsedUrl.pathname === "/api/update-custom-records") {
+                const envParam = parsedUrl.searchParams.get("env") || "";
+                let envName: string;
+                try {
+                    envName = validateEnvNameForFilename(envParam);
+                } catch (err: any) {
+                    sendJson(res, 400, { success: false, error: err?.message || "Invalid environment name" });
+                    return;
+                }
+
+                const existingJob = getRebuildState(envName);
+                if (existingJob && existingJob.status === "in_progress") {
+                    sendJson(res, 409, {
+                        success: false,
+                        error: `Cannot update custom records in '${envName}.db' while a vector database rebuild is in progress.`
+                    });
+                    return;
+                }
+
+                const sqlitePath = getSqliteDbPath(envName);
+                try {
+                    await fs.access(sqlitePath);
+                } catch {
+                    sendJson(res, 400, {
+                        success: false,
+                        error: `Schema database '${envName}.db' not found. Please load the base SQLite database first.`
+                    });
+                    return;
+                }
+
+                let cfg: Record<string, any> | undefined;
+                try {
+                    const rawBody = await readRequestBody(req);
+                    if (rawBody && rawBody.trim() !== "") {
+                        const parsed = JSON.parse(rawBody);
+                        if (parsed?.config && typeof parsed.config === "object") {
+                            cfg = parsed.config;
+                        }
+                    }
+                } catch {
+                    // Fall back to saved credentials in env.json
+                }
+
+                if (!cfg) {
+                    const allEnvs = await getAllEnvironmentsOrEmpty();
+                    cfg = allEnvs[envName];
+                }
+
+                if (!cfg || typeof cfg !== "object") {
+                    sendJson(res, 400, {
+                        success: false,
+                        error: `Missing NetSuite credentials for environment '${envName}'.`
+                    });
+                    return;
+                }
+
+                const requiredKeys = [
+                    "accountId",
+                    "scriptId",
+                    "deploymentId",
+                    "consumerKey",
+                    "consumerSecret",
+                    "token",
+                    "tokenSecret"
+                ];
+                const missing = requiredKeys.filter((k) => typeof cfg![k] !== "string" || cfg![k].trim() === "");
+                if (missing.length > 0) {
+                    sendJson(res, 400, {
+                        success: false,
+                        error: `Missing required NetSuite credential fields for '${envName}': ${missing.join(", ")}`
+                    });
+                    return;
+                }
+
+                try {
+                    const stats = await syncCustomSchemaInSqlite(sqlitePath, cfg);
+                    const status = await getEnvironmentDatabaseStatus(envName);
+                    sendJson(res, 200, {
+                        success: true,
+                        stats,
+                        message: `Synced ${stats.total} custom record(s) (${stats.updated} updated, ${stats.added} added, ${stats.removed} removed) and ${stats.nativeCustomFieldsSynced} custom field(s) across ${stats.nativeTablesUpdated} native table(s) in '${envName}.db'.`,
+                        ...status
+                    });
+                } catch (err: any) {
+                    sendJson(res, 400, {
+                        success: false,
+                        error: err?.message || "Failed to update custom records and fields in SQLite database."
+                    });
+                }
                 return;
             }
 

@@ -71,6 +71,5 @@ Because indexing hundreds or thousands of NetSuite tables and custom records int
    - **Event-Loop Yielding:** Between every batch, the loop awaits `new Promise(resolve => setImmediate(resolve))` so incoming MCP `stdio` requests (such as `statusOnly: true` polls) and Settings UI HTTP requests remain responsive during the rebuild.
 
 4. **Phase 3 — Writing the LanceDB Table (`writing_database` & `done`):**
-   - Removes any existing `<MCP_DIR>/<Environment>.lance` directory (`fs.rm(lancePath, { recursive: true, force: true })`).
-   - Connects to LanceDB (`lancedb.connect(lancePath)`) and creates the `"tables"` table (`vectordb.createTable("tables", records, { mode: "overwrite" })`).
+   - Connects to LanceDB (`lancedb.connect(lancePath)`) and atomically overwrites the `"tables"` table (`vectordb.createTable("tables", records, { mode: "overwrite" })`) using LanceDB's MVCC snapshot mechanism so concurrent `netsuite_search_tables` queries continue working without downtime while the rebuild is in progress, then optimizes and prunes old versions via `table.optimize({ cleanupOlderThan: new Date() })`.
    - If any error occurs, `stripPathsFromError` redacts local filesystem paths from the error string before storing it on `state.error`.

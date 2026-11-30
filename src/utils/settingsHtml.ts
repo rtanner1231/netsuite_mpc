@@ -428,8 +428,43 @@ export const renderSettingsHtml = (token: string): string => {
         .db-actions {
             display: flex;
             align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: nowrap;
+        }
+        .db-actions .btn {
+            white-space: nowrap;
+        }
+        .db-actions-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-ghost {
+            background: rgba(15, 23, 42, 0.45);
+            border-color: rgba(148, 163, 184, 0.25);
+            color: var(--text-secondary);
+        }
+        .btn-ghost:hover:not(:disabled) {
+            background: rgba(51, 65, 85, 0.55);
+            border-color: rgba(148, 163, 184, 0.45);
+            color: var(--text-primary);
+        }
+        .btn-icon-svg {
+            width: 13px;
+            height: 13px;
+            stroke: currentColor;
+            stroke-width: 2;
+            fill: none;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .spin-svg {
+            animation: spin 1s linear infinite;
         }
         .progress-wrap {
             margin-top: 8px;
@@ -847,9 +882,29 @@ export const renderSettingsHtml = (token: string): string => {
             border-radius: 6px;
             font-size: 0.83rem;
             display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
         }
         .test-result.visible {
-            display: block;
+            display: flex;
+        }
+        .test-result-dismiss {
+            background: none;
+            border: none;
+            color: inherit;
+            opacity: 0.7;
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            line-height: 1;
+            flex-shrink: 0;
+            transition: opacity 0.15s, background 0.15s;
+        }
+        .test-result-dismiss:hover {
+            opacity: 1;
+            background: rgba(255, 255, 255, 0.1);
         }
         .test-result.ok {
             background: var(--success-bg);
@@ -1033,6 +1088,7 @@ export const renderSettingsHtml = (token: string): string => {
         let lastConfigVersion = null;
         let pendingRenames = []; // [{ from, to }]
         let envDbStatusCache = {}; // { [envName]: statusObj }
+        let updatingCustomRecordsByEnv = {}; // { [envName]: boolean }
         let dbPollTimer = null;
 
         function takeSavedSnapshot() {
@@ -1111,6 +1167,27 @@ export const renderSettingsHtml = (token: string): string => {
         function hideBanner() {
             const banner = document.getElementById("statusBanner");
             banner.className = "banner";
+        }
+
+        function showInlineResult(elementId, message, type = "ok", dismissible = true) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            el.className = "test-result visible " + type;
+            if (dismissible) {
+                el.innerHTML = \`
+                    <span>\${escapeHtml(message)}</span>
+                    <button type="button" class="test-result-dismiss" onclick="hideInlineResult('\${escapeHtml(elementId)}')" title="Dismiss">✕</button>
+                \`;
+            } else {
+                el.innerHTML = \`<span>\${escapeHtml(message)}</span>\`;
+            }
+        }
+
+        function hideInlineResult(elementId) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            el.className = "test-result";
+            el.innerHTML = "";
         }
 
         function switchMainTab(tabName) {
@@ -1817,6 +1894,7 @@ export const renderSettingsHtml = (token: string): string => {
 
             const rebuild = st.rebuildState;
             const isRebuilding = rebuild && rebuild.status === "in_progress";
+            const isUpdatingCustomRecords = Boolean(updatingCustomRecordsByEnv[selectedEnvName]);
             const isOutOfDate = st.sqliteExists && st.lanceExists && st.sqliteModifiedAt && st.lanceModifiedAt && (st.sqliteModifiedAt > st.lanceModifiedAt + 2000);
 
             let sqliteBadge = st.sqliteExists
@@ -1825,7 +1903,14 @@ export const renderSettingsHtml = (token: string): string => {
 
             let sqliteMeta = "";
             if (st.sqliteExists) {
-                const countStr = typeof st.sqliteTableCount === "number" ? \`\${st.sqliteTableCount} tables • \` : "";
+                let countStr = "";
+                if (typeof st.sqliteTableCount === "number") {
+                    if (typeof st.sqliteNativeTableCount === "number" && typeof st.sqliteCustomTableCount === "number") {
+                        countStr = \`\${st.sqliteTableCount} tables (\${st.sqliteNativeTableCount} native, \${st.sqliteCustomTableCount} custom) • \`;
+                    } else {
+                        countStr = \`\${st.sqliteTableCount} tables • \`;
+                    }
+                }
                 sqliteMeta = \`
                     <div><strong>File:</strong> <code>\${escapeHtml(selectedEnvName)}.db</code></div>
                     <div><strong>Details:</strong> \${countStr}\${formatBytes(st.sqliteSize)}</div>
@@ -1898,14 +1983,63 @@ export const renderSettingsHtml = (token: string): string => {
                             </div>
                         </div>
                         <div class="db-actions">
-                            <button class="btn btn-sm \${st.sqliteExists ? '' : 'btn-primary'}" \${isRebuilding ? 'disabled' : ''} onclick="triggerSqliteFilePicker()">
-                                \${st.sqliteExists ? "Replace SQLite Database..." : "Load SQLite Database..."}
-                            </button>
                             \${st.sqliteExists ? \`
-                            <button class="btn btn-sm" \${isRebuilding ? 'disabled' : ''} onclick="downloadSqliteDatabase()">
-                                Download SQLite Database
+                            <button
+                                class="btn btn-sm"
+                                \${(isRebuilding || isUpdatingCustomRecords) ? 'disabled' : ''}
+                                onclick="triggerUpdateCustomRecords()"
+                                title="Queries NetSuite via SuiteQL to update all custom record types and custom fields (including custom fields on native tables) in place inside \${escapeHtml(selectedEnvName)}.db"
+                            >
+                                <svg class="btn-icon-svg \${isUpdatingCustomRecords ? 'spin-svg' : ''}" viewBox="0 0 24 24">
+                                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                                    <path d="M3 3v5h5"></path>
+                                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                                    <path d="M16 16h5v5"></path>
+                                </svg>
+                                <span>\${isUpdatingCustomRecords ? "Syncing Schema..." : "Sync Custom Schema"}</span>
                             </button>
-                            \` : ''}
+                            <div class="db-actions-group">
+                                <button
+                                    class="btn btn-sm btn-ghost"
+                                    \${(isRebuilding || isUpdatingCustomRecords) ? 'disabled' : ''}
+                                    onclick="triggerSqliteFilePicker()"
+                                    title="Upload and replace \${escapeHtml(selectedEnvName)}.db with a new SQLite database file"
+                                >
+                                    <svg class="btn-icon-svg" viewBox="0 0 24 24">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="17 8 12 3 7 8"></polyline>
+                                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                                    </svg>
+                                    <span>Replace</span>
+                                </button>
+                                <button
+                                    class="btn btn-sm btn-ghost"
+                                    \${(isRebuilding || isUpdatingCustomRecords) ? 'disabled' : ''}
+                                    onclick="downloadSqliteDatabase()"
+                                    title="Download a local copy of \${escapeHtml(selectedEnvName)}.db"
+                                >
+                                    <svg class="btn-icon-svg" viewBox="0 0 24 24">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="7 10 12 15 17 10"></polyline>
+                                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                                    </svg>
+                                    <span>Download</span>
+                                </button>
+                            </div>
+                            \` : \`
+                            <button
+                                class="btn btn-sm btn-primary"
+                                \${(isRebuilding || isUpdatingCustomRecords) ? 'disabled' : ''}
+                                onclick="triggerSqliteFilePicker()"
+                            >
+                                <svg class="btn-icon-svg" viewBox="0 0 24 24">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                                <span>Load SQLite Database...</span>
+                            </button>
+                            \`}
                         </div>
                     </div>
 
@@ -1922,7 +2056,7 @@ export const renderSettingsHtml = (token: string): string => {
                         <div class="db-actions">
                             <button
                                 class="btn btn-sm \${(!st.lanceExists || isOutOfDate) && st.sqliteExists ? 'btn-primary' : ''}"
-                                \${(!st.sqliteExists || isRebuilding) ? 'disabled' : ''}
+                                \${(!st.sqliteExists || isRebuilding || isUpdatingCustomRecords) ? 'disabled' : ''}
                                 onclick="triggerVectorDbRebuild()"
                             >
                                 \${isRebuilding ? "Rebuilding Vector Database..." : (st.lanceExists ? "Rebuild Vector Database" : "Build Vector Database")}
@@ -1969,11 +2103,12 @@ export const renderSettingsHtml = (token: string): string => {
             if (!file || !selectedEnvName) return;
 
             const envName = selectedEnvName;
-            const resEl = document.getElementById("dbActionResult");
-            if (resEl) {
-                resEl.className = "test-result visible ok";
-                resEl.textContent = "Uploading and validating '" + file.name + "' for environment '" + envName + "'...";
-            }
+            showInlineResult(
+                "dbActionResult",
+                "Uploading and validating '" + file.name + "' for environment '" + envName + "'...",
+                "ok",
+                false
+            );
 
             try {
                 const arrayBuffer = await file.arrayBuffer();
@@ -1990,16 +2125,69 @@ export const renderSettingsHtml = (token: string): string => {
                 envDbStatusCache[envName] = data;
                 renderDbStatusCardContent();
 
-                const newResEl = document.getElementById("dbActionResult");
-                if (newResEl) {
-                    newResEl.className = "test-result visible ok";
-                    newResEl.textContent = "✓ Loaded '" + file.name + "' as '" + envName + ".db' (" + data.tableCount + " tables, " + data.fieldCount + " fields).";
+                showInlineResult(
+                    "dbActionResult",
+                    "✓ Loaded '" + file.name + "' as '" + envName + ".db' (" + data.tableCount + " tables, " + data.fieldCount + " fields).",
+                    "ok",
+                    true
+                );
+            } catch (err) {
+                showInlineResult(
+                    "dbActionResult",
+                    "✗ Failed to load SQLite database: " + err.message,
+                    "err",
+                    true
+                );
+            }
+        }
+
+        async function triggerUpdateCustomRecords() {
+            if (!selectedEnvName) return;
+            const envName = selectedEnvName;
+            const envCfg = appState.environments[envName];
+
+            updatingCustomRecordsByEnv[envName] = true;
+            renderDbStatusCardContent();
+
+            showInlineResult(
+                "dbActionResult",
+                "Fetching custom record types and custom fields from NetSuite via SuiteQL and updating '" + envName + ".db' in place...",
+                "ok",
+                false
+            );
+
+            try {
+                const res = await fetch("/api/update-custom-records?token=" + encodeURIComponent(SESSION_TOKEN) + "&env=" + encodeURIComponent(envName), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ config: envCfg })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || ("HTTP " + res.status));
+                }
+
+                updatingCustomRecordsByEnv[envName] = false;
+                envDbStatusCache[envName] = data;
+                if (selectedEnvName === envName) {
+                    renderDbStatusCardContent();
+                    showInlineResult(
+                        "dbActionResult",
+                        "✓ " + (data.message || ("Updated custom records and fields in '" + envName + ".db'.")),
+                        "ok",
+                        true
+                    );
                 }
             } catch (err) {
-                const newResEl = document.getElementById("dbActionResult");
-                if (newResEl) {
-                    newResEl.className = "test-result visible err";
-                    newResEl.textContent = "✗ Failed to load SQLite database: " + err.message;
+                updatingCustomRecordsByEnv[envName] = false;
+                if (selectedEnvName === envName) {
+                    renderDbStatusCardContent();
+                    showInlineResult(
+                        "dbActionResult",
+                        "✗ Failed to update custom records: " + err.message,
+                        "err",
+                        true
+                    );
                 }
             }
         }
@@ -2018,11 +2206,12 @@ export const renderSettingsHtml = (token: string): string => {
                 }
                 await refreshDbStatus(envName);
             } catch (err) {
-                const resEl = document.getElementById("dbActionResult");
-                if (resEl) {
-                    resEl.className = "test-result visible err";
-                    resEl.textContent = "✗ Failed to start vector database rebuild: " + err.message;
-                }
+                showInlineResult(
+                    "dbActionResult",
+                    "✗ Failed to start vector database rebuild: " + err.message,
+                    "err",
+                    true
+                );
             }
         }
 
@@ -2593,12 +2782,10 @@ export const renderSettingsHtml = (token: string): string => {
             if (!selectedEnvName || !appState.environments[selectedEnvName]) return;
             const env = appState.environments[selectedEnvName];
             const btn = document.getElementById("testConnBtn");
-            const resEl = document.getElementById("testConnResult");
 
             btn.disabled = true;
             btn.textContent = "Testing Connection...";
-            resEl.className = "test-result";
-            resEl.textContent = "";
+            hideInlineResult("testConnResult");
 
             try {
                 const res = await fetch("/api/test-connection?token=" + encodeURIComponent(SESSION_TOKEN), {
@@ -2608,15 +2795,12 @@ export const renderSettingsHtml = (token: string): string => {
                 });
                 const data = await res.json();
                 if (data.success) {
-                    resEl.className = "test-result visible ok";
-                    resEl.textContent = "✓ " + data.message;
+                    showInlineResult("testConnResult", "✓ " + data.message, "ok", true);
                 } else {
-                    resEl.className = "test-result visible err";
-                    resEl.textContent = "✗ " + (data.error || "Connection test failed.");
+                    showInlineResult("testConnResult", "✗ " + (data.error || "Connection test failed."), "err", true);
                 }
             } catch (err) {
-                resEl.className = "test-result visible err";
-                resEl.textContent = "✗ Request failed: " + err.message;
+                showInlineResult("testConnResult", "✗ Request failed: " + err.message, "err", true);
             } finally {
                 btn.disabled = false;
                 btn.textContent = "Test Connection";
@@ -2679,19 +2863,34 @@ export const renderSettingsHtml = (token: string): string => {
             const sectionData = getNestedConfigValue(appState.appConfig, activeSec.configPath) || {};
 
             let fieldsHtml = "";
+            const isAutoSyncEnabled =
+                activeSec.id === "project" &&
+                (sectionData["autoSyncCustomSchemaToSqlite"] === true ||
+                    sectionData["autoSyncCustomSchemaToSqlite"] === "true");
+
             activeSec.fields.forEach(field => {
                 const hasOverride = sectionData[field.key] !== undefined;
                 const rawVal = hasOverride ? sectionData[field.key] : field.defaultValue;
                 const displayVal = rawVal === null || rawVal === undefined ? "" : String(rawVal);
 
+                const isFieldDisabled =
+                    activeSec.id === "project" &&
+                    field.key === "autoRebuildVectorDbOnSchemaSync" &&
+                    !isAutoSyncEnabled;
+
                 let controlHtml = "";
                 if (field.type === "select" && Array.isArray(field.options)) {
+                    const effectiveVal = isFieldDisabled ? "false" : rawVal;
                     const optionsHtml = field.options.map(opt => {
-                        const isSelected = String(rawVal) === String(opt.value);
+                        const isSelected = String(effectiveVal) === String(opt.value);
                         return \`<option value="\${escapeHtml(opt.value)}" \${isSelected ? "selected" : ""}>\${escapeHtml(opt.label)}</option>\`;
                     }).join("");
                     controlHtml = \`
-                        <select onchange="updateGlobalField('\${activeSec.id}', '\${field.key}', this.value)">
+                        <select
+                            \${isFieldDisabled ? "disabled title='Enable Auto-Sync Custom Schema to SQLite first'" : ""}
+                            style="\${isFieldDisabled ? "opacity:0.5; cursor:not-allowed;" : ""}"
+                            onchange="updateGlobalField('\${activeSec.id}', '\${field.key}', this.value)"
+                        >
                             \${optionsHtml}
                         </select>
                     \`;
@@ -2752,6 +2951,14 @@ export const renderSettingsHtml = (token: string): string => {
                 if (rawValue === "true") normalizedValue = true;
                 else if (rawValue === "false") normalizedValue = false;
                 else normalizedValue = "auto";
+            } else if (
+                sec.id === "project" &&
+                (fieldKey === "autoSyncCustomSchemaToSqlite" || fieldKey === "autoRebuildVectorDbOnSchemaSync")
+            ) {
+                normalizedValue = rawValue === "true" || rawValue === true;
+                if (fieldKey === "autoSyncCustomSchemaToSqlite" && normalizedValue === false) {
+                    setNestedConfigValue(appState.appConfig, sec.configPath, "autoRebuildVectorDbOnSchemaSync", undefined);
+                }
             } else if (field.type === "nullable_text" && rawValue.trim() === "") {
                 normalizedValue = null;
             } else if (field.type === "text" && rawValue.trim() === "" && field.defaultValue === undefined) {
@@ -2760,7 +2967,11 @@ export const renderSettingsHtml = (token: string): string => {
                 return;
             }
 
-            if (normalizedValue === field.defaultValue) {
+            const isDefaultMatch =
+                normalizedValue === field.defaultValue ||
+                (typeof normalizedValue === "boolean" && String(normalizedValue) === String(field.defaultValue));
+
+            if (isDefaultMatch) {
                 setNestedConfigValue(appState.appConfig, sec.configPath, fieldKey, undefined);
             } else {
                 setNestedConfigValue(appState.appConfig, sec.configPath, fieldKey, normalizedValue);
@@ -2776,6 +2987,9 @@ export const renderSettingsHtml = (token: string): string => {
             const sec = appState.schema.globalSections.find(s => s.id === sectionId);
             if (!sec) return;
             setNestedConfigValue(appState.appConfig, sec.configPath, fieldKey, undefined);
+            if (sec.id === "project" && fieldKey === "autoSyncCustomSchemaToSqlite") {
+                setNestedConfigValue(appState.appConfig, sec.configPath, "autoRebuildVectorDbOnSchemaSync", undefined);
+            }
             markDirty(true);
             renderGlobalTab();
         }

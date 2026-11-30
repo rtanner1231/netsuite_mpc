@@ -156,6 +156,7 @@ export async function buildRelatedTablesMap(
     });
 
     try {
+        await db.exec("PRAGMA busy_timeout = 5000;");
         const rootRow = await db.get(
             "SELECT id, label, is_custom FROM tables WHERE LOWER(id) = ?",
             [normalizedStart]

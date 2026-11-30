@@ -128,7 +128,7 @@ You do not need to manually create configuration files before starting.
 2. The server will launch a local web interface in your browser (`http://127.0.0.1:45821/?token=...`).
 3. In the Settings UI:
    - Create an environment (e.g., `Sandbox` or `Prod`), enter your NetSuite OAuth 1.0a & RESTlet credentials, and click **Test Connection**.
-   - Click **Load SQLite Database (.db)...** to upload the schema database exported from `MCPSchemaLoad.html`, then click **Build / Rebuild Vector Database (.lance)**.
+   - Click **Load SQLite Database...** to upload the initial schema database exported from `MCPSchemaLoad.html`, then click **Build / Rebuild Vector Database**. *(After initial setup, you can click **Update Custom Records & Fields** directly in the Settings UI at any time to sync custom record types and custom fields in place via SuiteQL!)*
    - Click **Save Changes** to initialize your configuration and activate your tools.
 
 👉 **For complete details on environments, tool profiles, security guardrails, and project settings, read the [Settings & Configuration Guide](./docs/settings.md).**
