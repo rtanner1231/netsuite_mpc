@@ -16,7 +16,8 @@ import {
     generateEmbeddingsBatch,
     getLanceDbPath,
     getSqliteDbPath,
-    sanitizeText
+    sanitizeText,
+    touchLanceDbTimestamp
 } from "./vectorDb.js";
 
 /**
@@ -1330,6 +1331,8 @@ export async function updateTablesInLanceDb(
     } catch {
         // Ignore optimization errors
     }
+
+    await touchLanceDbTimestamp(lancePath);
 
     return { updatedCount: records.length };
 }

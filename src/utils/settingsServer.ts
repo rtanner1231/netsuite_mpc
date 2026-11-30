@@ -36,7 +36,7 @@ import {
 } from "./settingsSchema.js";
 import { renderSettingsHtml } from "./settingsHtml.js";
 import { callNetsuiteRestletWithCredentials } from "./api.js";
-import { getLanceDbPath, getSqliteDbPath } from "./vectorDb.js";
+import { getLanceDbModifiedAt, getLanceDbPath, getSqliteDbPath } from "./vectorDb.js";
 import { getRebuildState, renameRebuildState, startBackgroundRebuild } from "../tools/rebuildVectorDatabase.js";
 import { syncCustomSchemaInSqlite } from "./customSchemaSync.js";
 import {
@@ -523,17 +523,7 @@ const getEnvironmentDatabaseStatus = async (envNameRaw: string) => {
         sqliteExists = false;
     }
 
-    let lanceExists = false;
-    let lanceModifiedAt: number | null = null;
-    try {
-        const st = await fs.stat(lancePath);
-        if (st.isDirectory()) {
-            lanceExists = true;
-            lanceModifiedAt = st.mtimeMs;
-        }
-    } catch {
-        lanceExists = false;
-    }
+    const { exists: lanceExists, modifiedAt: lanceModifiedAt } = await getLanceDbModifiedAt(lancePath);
 
     const rebuildState = getRebuildState(envName) || null;
 

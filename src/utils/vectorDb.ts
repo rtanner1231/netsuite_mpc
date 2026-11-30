@@ -1,3 +1,4 @@
+import fs from "fs/promises";
 import path from "path";
 import { pipeline } from "@xenova/transformers";
 import { MCP_DIR } from "./config.js";
@@ -46,6 +47,52 @@ export function getSqliteDbPath(environment: string): string {
 
 export function getLanceDbPath(environment: string): string {
     return path.join(MCP_DIR, `${environment}.lance`);
+}
+
+export async function touchLanceDbTimestamp(lancePath: string): Promise<void> {
+    try {
+        const now = new Date();
+        await fs.utimes(lancePath, now, now);
+    } catch {
+        // Ignore utimes errors
+    }
+}
+
+export async function getLanceDbModifiedAt(lancePath: string): Promise<{
+    exists: boolean;
+    modifiedAt: number | null;
+}> {
+    let topStat;
+    try {
+        topStat = await fs.stat(lancePath);
+    } catch {
+        return { exists: false, modifiedAt: null };
+    }
+    if (!topStat.isDirectory()) {
+        return { exists: false, modifiedAt: null };
+    }
+
+    let maxMtime = topStat.mtimeMs;
+    const tableDir = path.join(lancePath, `${LANCEDB_TABLE_NAME}.lance`);
+    const subPaths = [
+        tableDir,
+        path.join(tableDir, "_versions"),
+        path.join(tableDir, "data"),
+        path.join(tableDir, "_transactions")
+    ];
+
+    for (const p of subPaths) {
+        try {
+            const st = await fs.stat(p);
+            if (st.mtimeMs > maxMtime) {
+                maxMtime = st.mtimeMs;
+            }
+        } catch {
+            // Ignore missing subdirectories
+        }
+    }
+
+    return { exists: true, modifiedAt: maxMtime };
 }
 
 export async function getExtractor(): Promise<any> {

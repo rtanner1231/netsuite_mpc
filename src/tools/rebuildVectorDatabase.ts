@@ -13,7 +13,8 @@ import {
     generateEmbeddingsBatch,
     getLanceDbPath,
     getSqliteDbPath,
-    sanitizeText
+    sanitizeText,
+    touchLanceDbTimestamp
 } from "../utils/vectorDb.js";
 
 export type RebuildStatus = "idle" | "in_progress" | "completed" | "failed";
@@ -235,6 +236,8 @@ export async function rebuildVectorDatabaseForPaths(
         const vectordb = await lancedb.connect(lancePath);
         await vectordb.createTable(LANCEDB_TABLE_NAME, records, { mode: "overwrite" });
     }
+
+    await touchLanceDbTimestamp(lancePath);
 
     const elapsedSeconds = ((Date.now() - startTime) / 1000).toFixed(2);
 
