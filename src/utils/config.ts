@@ -56,14 +56,26 @@ export interface ToolProfileConfig {
 }
 
 export interface EnvironmentConfig {
+    authType?: "tba" | "oauth2_m2m" | "oauth2_auth_code";
     accountId: string;
     sdfId?: string;
     scriptId: string;
     deploymentId: string;
-    consumerKey: string;
-    consumerSecret: string;
-    token: string;
-    tokenSecret: string;
+    // OAuth 1.0a (Token-Based Authentication)
+    consumerKey?: string;
+    consumerSecret?: string;
+    token?: string;
+    tokenSecret?: string;
+    // OAuth 2.0 (Browser Authorization Code + PKCE & Machine-to-Machine)
+    browserClientId?: string;
+    m2mClientId?: string;
+    /** @deprecated Migrated automatically to browserClientId or m2mClientId */
+    clientId?: string;
+    clientSecret?: string;
+    redirectUri?: string;
+    scope?: string;
+    certificateId?: string;
+    privateKeyPath?: string;
     profiles?: Record<string, ToolProfileConfig>;
     /** @deprecated Migrated automatically to profiles.default */
     tools?: EnvironmentToolsConfig;
@@ -306,6 +318,26 @@ export const normalizeEnvironmentConfig = (rawEnv: Record<string, any>): Environ
     }
 
     delete cloned.tools;
+    delete cloned._oauth2Status;
+    if (
+        cloned.authType !== "tba" &&
+        cloned.authType !== "oauth2_m2m" &&
+        cloned.authType !== "oauth2_auth_code"
+    ) {
+        cloned.authType = "tba";
+    }
+    if (typeof cloned.clientId === "string" && cloned.clientId.trim() !== "") {
+        const legacyId = cloned.clientId.trim();
+        if (cloned.authType === "oauth2_m2m" && (!cloned.m2mClientId || !String(cloned.m2mClientId).trim())) {
+            cloned.m2mClientId = legacyId;
+        } else if (
+            cloned.authType === "oauth2_auth_code" &&
+            (!cloned.browserClientId || !String(cloned.browserClientId).trim())
+        ) {
+            cloned.browserClientId = legacyId;
+        }
+        delete cloned.clientId;
+    }
     cloned.profiles = normalizedProfiles;
 
     return cloned as EnvironmentConfig;

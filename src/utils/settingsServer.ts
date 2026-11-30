@@ -39,6 +39,20 @@ import { callNetsuiteRestletWithCredentials } from "./api.js";
 import { getLanceDbPath, getSqliteDbPath } from "./vectorDb.js";
 import { getRebuildState, startBackgroundRebuild } from "../tools/rebuildVectorDatabase.js";
 import { syncCustomSchemaInSqlite } from "./customSchemaSync.js";
+import {
+    OAuth2EnvironmentStatus,
+    StoredOAuth2Token,
+    createAndSaveM2MKeyPairForEnvironment,
+    deleteStoredTokenForEnvironment,
+    getManagedCertificatePath,
+    getOAuth2EnvironmentStatus,
+    handleAuthCodeCallback,
+    renameEnvironmentOAuth2Artifacts,
+    resolveBrowserClientId,
+    saveUploadedM2MPrivateKeyForEnvironment,
+    startAuthCodeFlow,
+    validateEnvironmentCredentials
+} from "./oauth2.js";
 
 interface SettingsServerInstance {
     server: http.Server;
@@ -214,6 +228,135 @@ const sendJson = (res: http.ServerResponse, statusCode: number, data: any) => {
         "Cache-Control": "no-store"
     });
     res.end(JSON.stringify(data));
+};
+
+const escapeHtmlServer = (str: string): string => {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+};
+
+const renderOAuthCallbackHtml = (args: {
+    success: boolean;
+    environment?: string;
+    message: string;
+}): string => {
+    const badgeColor = args.success ? "#10b981" : "#ef4444";
+    const badgeBg = args.success ? "rgba(16, 185, 129, 0.14)" : "rgba(239, 68, 68, 0.14)";
+    const title = args.success
+        ? "NetSuite OAuth 2.0 Authorization Complete"
+        : "NetSuite OAuth 2.0 Authorization Failed";
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtmlServer(title)}</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        .card {
+            max-width: 520px;
+            width: 100%;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 32px;
+            text-align: center;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4);
+        }
+        .status-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: ${badgeBg};
+            color: ${badgeColor};
+            font-size: 28px;
+            font-weight: bold;
+            margin-bottom: 16px;
+            border: 1px solid ${badgeColor};
+        }
+        h1 {
+            margin: 0 0 12px;
+            font-size: 1.3rem;
+        }
+        p {
+            margin: 0 0 16px;
+            color: #94a3b8;
+            font-size: 0.94rem;
+            line-height: 1.5;
+        }
+        code {
+            background: #0f172a;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #e2e8f0;
+        }
+        .btn {
+            display: inline-block;
+            margin-top: 8px;
+            padding: 9px 18px;
+            border-radius: 6px;
+            border: 1px solid #3b82f6;
+            background: #3b82f6;
+            color: #fff;
+            font-size: 0.88rem;
+            font-weight: 500;
+            cursor: pointer;
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="status-icon">${args.success ? "✓" : "✕"}</div>
+        <h1>${escapeHtmlServer(title)}</h1>
+        ${args.environment ? `<p>Environment: <code>${escapeHtmlServer(args.environment)}</code></p>` : ""}
+        <p>${escapeHtmlServer(args.message)}</p>
+        <p style="font-size:0.82rem; color:#64748b;">You may now close this browser tab and return to your AI assistant or the NetSuite MCP Settings window.</p>
+        <button class="btn" onclick="window.close()">Close Window</button>
+    </div>
+    <script>
+        try {
+            if (window.opener && !window.opener.closed) {
+                window.opener.postMessage({
+                    type: "netsuite-mcp-oauth2-complete",
+                    success: ${JSON.stringify(args.success)},
+                    environment: ${JSON.stringify(args.environment || null)},
+                    message: ${JSON.stringify(args.message)}
+                }, "*");
+            }
+        } catch (e) {}
+    </script>
+</body>
+</html>`;
+};
+
+const broadcastSseEvent = (payloadObj: Record<string, any>): void => {
+    if (sseClients.size === 0) return;
+    const data = JSON.stringify(payloadObj);
+    for (const client of Array.from(sseClients)) {
+        try {
+            client.write(`data: ${data}\n\n`);
+        } catch {
+            sseClients.delete(client);
+        }
+    }
 };
 
 const validateEnvNameForFilename = (envName: string): string => {
@@ -393,7 +536,7 @@ const tryListenOnPort = (httpServer: http.Server, port: number): Promise<number>
 };
 
 const bindSettingsHttpServer = async (httpServer: http.Server, preferredPort: number): Promise<number> => {
-    const candidatePorts = Array.from(new Set([preferredPort, DEFAULT_SETTINGS_PORT, 0]));
+    const candidatePorts = Array.from(new Set([DEFAULT_SETTINGS_PORT, preferredPort, 0]));
     let lastError: any = null;
     for (const candidate of candidatePorts) {
         try {
@@ -405,21 +548,206 @@ const bindSettingsHttpServer = async (httpServer: http.Server, preferredPort: nu
     throw lastError || new Error("Failed to bind local settings server port");
 };
 
+const extraCallbackServersByPort = new Map<number, http.Server>();
+
+const stopActiveSettingsServers = async (): Promise<void> => {
+    for (const [, srv] of extraCallbackServersByPort.entries()) {
+        try {
+            srv.close();
+        } catch {}
+    }
+    extraCallbackServersByPort.clear();
+
+    for (const client of Array.from(sseClients)) {
+        try {
+            client.end();
+        } catch {}
+    }
+    sseClients.clear();
+
+    if (activeInstance) {
+        const srv = activeInstance.server;
+        activeInstance = null;
+        await new Promise<void>((resolve) => {
+            try {
+                srv.close(() => resolve());
+                setTimeout(resolve, 150);
+            } catch {
+                resolve();
+            }
+        });
+    }
+};
+
+const requestOtherInstanceToReleasePort = async (port: number, token: string): Promise<boolean> => {
+    try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 500);
+        const res = await fetch(
+            `http://127.0.0.1:${port}/api/release-port?token=${encodeURIComponent(token)}`,
+            {
+                method: "POST",
+                signal: controller.signal
+            }
+        );
+        clearTimeout(timeout);
+        if (res.ok) {
+            await new Promise((r) => setTimeout(r, 120));
+            return true;
+        }
+        return false;
+    } catch {
+        return false;
+    }
+};
+
+const isPortAlreadyServingSettings = async (port: number, token: string): Promise<boolean> => {
+    try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 400);
+        const res = await fetch(
+            `http://127.0.0.1:${port}/api/ping?token=${encodeURIComponent(token)}`,
+            {
+                method: "GET",
+                signal: controller.signal
+            }
+        );
+        clearTimeout(timeout);
+        return res.ok;
+    } catch {
+        return false;
+    }
+};
+
+const handleOAuth2CallbackHttp = async (parsedUrl: URL, res: http.ServerResponse): Promise<void> => {
+    const code = parsedUrl.searchParams.get("code");
+    const state = parsedUrl.searchParams.get("state");
+    const error = parsedUrl.searchParams.get("error");
+    const errorDescription = parsedUrl.searchParams.get("error_description");
+
+    try {
+        const { environment: authedEnv } = await handleAuthCodeCallback({
+            code,
+            state,
+            error,
+            errorDescription
+        });
+
+        broadcastSseEvent({
+            type: "oauth2-updated",
+            environment: authedEnv,
+            success: true,
+            timestamp: Date.now()
+        });
+        void notifySettingsClientsOfConfigChange();
+
+        const html = renderOAuthCallbackHtml({
+            success: true,
+            environment: authedEnv,
+            message: `Successfully authenticated with NetSuite and saved OAuth 2.0 access and refresh tokens for '${authedEnv}'.`
+        });
+        res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store"
+        });
+        res.end(html);
+    } catch (cbErr: any) {
+        const errMsg = cbErr?.message || "Failed to complete NetSuite OAuth 2.0 authorization.";
+        broadcastSseEvent({
+            type: "oauth2-updated",
+            success: false,
+            error: errMsg,
+            timestamp: Date.now()
+        });
+        const html = renderOAuthCallbackHtml({
+            success: false,
+            message: errMsg
+        });
+        res.writeHead(400, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store"
+        });
+        res.end(html);
+    }
+};
+
+const ensureOAuthCallbackListenerForRedirectUri = async (redirectUri: string): Promise<void> => {
+    try {
+        const parsed = new URL(redirectUri);
+        if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
+            return;
+        }
+        const targetPort = parsed.port ? parseInt(parsed.port, 10) : 80;
+        if (!targetPort || targetPort <= 0 || targetPort >= 65536) {
+            return;
+        }
+        if (activeInstance && activeInstance.port === targetPort) {
+            return;
+        }
+        if (extraCallbackServersByPort.has(targetPort)) {
+            return;
+        }
+
+        const persisted = await readPersistedSession();
+        if (persisted?.token) {
+            await requestOtherInstanceToReleasePort(targetPort, persisted.token);
+        }
+
+        const cbServer = http.createServer(async (req, res) => {
+            try {
+                const reqUrl = new URL(req.url || "/", "http://127.0.0.1");
+                if (req.method === "GET" && reqUrl.pathname === parsed.pathname) {
+                    await handleOAuth2CallbackHttp(reqUrl, res);
+                    return;
+                }
+                sendJson(res, 404, { success: false, error: "Not found" });
+            } catch (err: any) {
+                sendJson(res, 500, { success: false, error: err?.message || "Internal server error" });
+            }
+        });
+
+        await tryListenOnPort(cbServer, targetPort);
+        cbServer.unref();
+        extraCallbackServersByPort.set(targetPort, cbServer);
+    } catch {
+        // If port is already bound by another MCP instance, that instance will handle /oauth2/callback via .oauth2-pending.json
+    }
+};
+
 const ensureSettingsServerRunning = async (
     mcpServer: Server,
-    getToolsRegistry: () => ToolDefinition[]
+    getToolsRegistry: () => ToolDefinition[],
+    reclaimDefaultPort = false
 ): Promise<SettingsServerInstance> => {
-    if (activeInstance) {
-        return activeInstance;
-    }
-
     const persisted = await readPersistedSession();
     const token = persisted?.token || crypto.randomBytes(24).toString("hex");
-    const preferredPort = persisted?.port || DEFAULT_SETTINGS_PORT;
+    const preferredPort = DEFAULT_SETTINGS_PORT;
+
+    if (activeInstance) {
+        if (!reclaimDefaultPort || activeInstance.port === DEFAULT_SETTINGS_PORT) {
+            return activeInstance;
+        }
+        // Try to move this active instance from an ephemeral port onto DEFAULT_SETTINGS_PORT
+        const released = await requestOtherInstanceToReleasePort(DEFAULT_SETTINGS_PORT, token);
+        if (released) {
+            await stopActiveSettingsServers();
+        } else {
+            return activeInstance;
+        }
+    } else if (reclaimDefaultPort) {
+        await requestOtherInstanceToReleasePort(DEFAULT_SETTINGS_PORT, token);
+    }
 
     const httpServer = http.createServer(async (req, res) => {
         try {
             const parsedUrl = new URL(req.url || "/", "http://127.0.0.1");
+
+            // Handle OAuth 2.0 Authorization Code Redirect Callback (authenticated via OAuth `state` parameter)
+            if (req.method === "GET" && parsedUrl.pathname === "/oauth2/callback") {
+                await handleOAuth2CallbackHttp(parsedUrl, res);
+                return;
+            }
+
             const reqToken = parsedUrl.searchParams.get("token");
 
             if (reqToken !== token) {
@@ -450,6 +778,14 @@ const ensureSettingsServerRunning = async (
                     activeProfile: activeState.profile,
                     timestamp: Date.now()
                 });
+                return;
+            }
+
+            if (req.method === "POST" && parsedUrl.pathname === "/api/release-port") {
+                sendJson(res, 200, { success: true, releasedPid: process.pid });
+                setTimeout(() => {
+                    void stopActiveSettingsServers();
+                }, 20);
                 return;
             }
 
@@ -488,6 +824,13 @@ const ensureSettingsServerRunning = async (
                     computeConfigVersionHash()
                 ]);
 
+                const oauth2StatusByEnv: Record<string, OAuth2EnvironmentStatus> = {};
+                await Promise.all(
+                    Object.entries(environments).map(async ([envName, envCfg]) => {
+                        oauth2StatusByEnv[envName] = await getOAuth2EnvironmentStatus(envName, envCfg);
+                    })
+                );
+
                 const tools = getToolsRegistry()
                     .filter(t => !t.meta.alwaysAvailable && t.name !== "netsuite_manage_toolsets")
                     .map(t => ({
@@ -504,6 +847,8 @@ const ensureSettingsServerRunning = async (
                     activeEnvironment: activeState.environment,
                     activeProfile: activeState.profile,
                     environments,
+                    oauth2StatusByEnv,
+                    defaultOAuth2RedirectUri: `http://127.0.0.1:${DEFAULT_SETTINGS_PORT}/oauth2/callback`,
                     appConfig,
                     schema: {
                         environmentCredentialFields: ENVIRONMENT_CREDENTIAL_FIELDS,
@@ -514,6 +859,226 @@ const ensureSettingsServerRunning = async (
                         defaultDisabledTools: DEFAULT_DISABLED_TOOLS,
                         tools
                     }
+                });
+                return;
+            }
+
+            if (req.method === "GET" && parsedUrl.pathname === "/api/oauth2/status") {
+                const envParam = parsedUrl.searchParams.get("env") || "";
+                let envName: string;
+                try {
+                    envName = validateEnvNameForFilename(envParam);
+                } catch (err: any) {
+                    sendJson(res, 400, { success: false, error: err?.message || "Invalid environment name" });
+                    return;
+                }
+                const allEnvs = await getAllEnvironmentsOrEmpty();
+                const status = await getOAuth2EnvironmentStatus(envName, allEnvs[envName]);
+                sendJson(res, 200, {
+                    success: true,
+                    environment: envName,
+                    status
+                });
+                return;
+            }
+
+            if (req.method === "POST" && parsedUrl.pathname === "/api/oauth2/generate-m2m-cert") {
+                const envParam = parsedUrl.searchParams.get("env") || "";
+                let envName: string;
+                try {
+                    envName = validateEnvNameForFilename(envParam);
+                } catch (err: any) {
+                    sendJson(res, 400, { success: false, error: err?.message || "Invalid environment name" });
+                    return;
+                }
+
+                try {
+                    const { privateKeyPath, certificatePath, metadata } =
+                        await createAndSaveM2MKeyPairForEnvironment(envName);
+
+                    // If environment is already saved in env.json, persist privateKeyPath automatically
+                    const allEnvs = await getAllEnvironmentsOrEmpty();
+                    if (allEnvs[envName]) {
+                        allEnvs[envName].privateKeyPath = privateKeyPath;
+                        await saveAllEnvironments(allEnvs);
+                    }
+
+                    const status = await getOAuth2EnvironmentStatus(
+                        envName,
+                        allEnvs[envName] || { authType: "oauth2_m2m", privateKeyPath }
+                    );
+
+                    sendJson(res, 200, {
+                        success: true,
+                        environment: envName,
+                        privateKeyPath,
+                        certificatePath,
+                        metadata,
+                        status,
+                        message: `Generated RSA-3072 keypair and X.509 certificate for '${envName}'. Private key saved with restricted (0600) permissions.`
+                    });
+                } catch (err: any) {
+                    sendJson(res, 400, {
+                        success: false,
+                        error: err?.message || "Failed to generate M2M keypair and certificate."
+                    });
+                }
+                return;
+            }
+
+            if (req.method === "GET" && parsedUrl.pathname === "/api/oauth2/download-m2m-cert") {
+                const envParam = parsedUrl.searchParams.get("env") || "";
+                let envName: string;
+                try {
+                    envName = validateEnvNameForFilename(envParam);
+                } catch (err: any) {
+                    sendJson(res, 400, { success: false, error: err?.message || "Invalid environment name" });
+                    return;
+                }
+
+                const certPath = getManagedCertificatePath(envName);
+                try {
+                    const certContent = await fs.readFile(certPath, "utf-8");
+                    const safeFileName = `${envName.replace(/[^a-zA-Z0-9._-]/g, "_")}_m2m_cert.pem`;
+                    res.writeHead(200, {
+                        "Content-Type": "application/x-pem-file; charset=utf-8",
+                        "Content-Disposition": `attachment; filename="${safeFileName}"`,
+                        "Cache-Control": "no-store"
+                    });
+                    res.end(certContent);
+                } catch {
+                    sendJson(res, 404, {
+                        success: false,
+                        error: `Public certificate file not found for '${envName}'. Click 'Generate Keypair & Download Certificate' first.`
+                    });
+                }
+                return;
+            }
+
+            if (req.method === "POST" && parsedUrl.pathname === "/api/oauth2/upload-m2m-key") {
+                const envParam = parsedUrl.searchParams.get("env") || "";
+                let envName: string;
+                try {
+                    envName = validateEnvNameForFilename(envParam);
+                } catch (err: any) {
+                    sendJson(res, 400, { success: false, error: err?.message || "Invalid environment name" });
+                    return;
+                }
+
+                try {
+                    const rawBody = await readRequestBody(req);
+                    const parsed = JSON.parse(rawBody);
+                    const pemContent = typeof parsed?.privateKeyPem === "string" ? parsed.privateKeyPem : "";
+                    if (!pemContent.trim()) {
+                        sendJson(res, 400, { success: false, error: "Private key PEM content cannot be empty." });
+                        return;
+                    }
+
+                    const { privateKeyPath, metadata } = await saveUploadedM2MPrivateKeyForEnvironment(
+                        envName,
+                        pemContent
+                    );
+
+                    const allEnvs = await getAllEnvironmentsOrEmpty();
+                    if (allEnvs[envName]) {
+                        allEnvs[envName].privateKeyPath = privateKeyPath;
+                        await saveAllEnvironments(allEnvs);
+                    }
+
+                    const status = await getOAuth2EnvironmentStatus(
+                        envName,
+                        allEnvs[envName] || { authType: "oauth2_m2m", privateKeyPath }
+                    );
+
+                    sendJson(res, 200, {
+                        success: true,
+                        environment: envName,
+                        privateKeyPath,
+                        metadata,
+                        status,
+                        message: `Validated and saved private key for '${envName}' to ${privateKeyPath} (0600 permissions).`
+                    });
+                } catch (err: any) {
+                    sendJson(res, 400, {
+                        success: false,
+                        error: err?.message || "Failed to validate or save private key."
+                    });
+                }
+                return;
+            }
+
+            if (req.method === "POST" && parsedUrl.pathname === "/api/oauth2/start-browser-auth") {
+                try {
+                    const rawBody = await readRequestBody(req);
+                    const parsed = JSON.parse(rawBody);
+                    const envName = validateEnvNameForFilename(String(parsed?.environment || ""));
+                    const cfg = parsed?.config || {};
+
+                    const accountId = String(cfg.accountId || "").trim();
+                    const clientId = resolveBrowserClientId(cfg);
+                    const clientSecret = typeof cfg.clientSecret === "string" ? cfg.clientSecret.trim() : undefined;
+                    const defaultRedirect = `http://127.0.0.1:${DEFAULT_SETTINGS_PORT}/oauth2/callback`;
+                    const redirectUri = typeof cfg.redirectUri === "string" && cfg.redirectUri.trim() !== ""
+                        ? cfg.redirectUri.trim()
+                        : defaultRedirect;
+
+                    if (!accountId || !clientId) {
+                        sendJson(res, 400, {
+                            success: false,
+                            error: "Please enter both 'Account ID' and 'OAuth 2.0 Browser Client ID' before starting browser authorization."
+                        });
+                        return;
+                    }
+
+                    await ensureOAuthCallbackListenerForRedirectUri(redirectUri);
+
+                    const { authorizeUrl, state } = startAuthCodeFlow({
+                        environment: envName,
+                        accountId,
+                        clientId,
+                        clientSecret,
+                        redirectUri
+                    });
+
+                    sendJson(res, 200, {
+                        success: true,
+                        environment: envName,
+                        authorizeUrl,
+                        redirectUri,
+                        state
+                    });
+                } catch (err: any) {
+                    sendJson(res, 400, {
+                        success: false,
+                        error: err?.message || "Failed to start OAuth 2.0 browser flow."
+                    });
+                }
+                return;
+            }
+
+            if (req.method === "POST" && parsedUrl.pathname === "/api/oauth2/revoke") {
+                const envParam = parsedUrl.searchParams.get("env") || "";
+                const authTypeParam = parsedUrl.searchParams.get("authType");
+                let envName: string;
+                try {
+                    envName = validateEnvNameForFilename(envParam);
+                } catch (err: any) {
+                    sendJson(res, 400, { success: false, error: err?.message || "Invalid environment name" });
+                    return;
+                }
+
+                const targetSlot =
+                    authTypeParam === "oauth2_m2m" || authTypeParam === "oauth2_auth_code"
+                        ? authTypeParam
+                        : "oauth2_auth_code";
+                await deleteStoredTokenForEnvironment(envName, targetSlot);
+                const allEnvs = await getAllEnvironmentsOrEmpty();
+                const status = await getOAuth2EnvironmentStatus(envName, allEnvs[envName]);
+                sendJson(res, 200, {
+                    success: true,
+                    environment: envName,
+                    status,
+                    message: `Cleared cached OAuth 2.0 tokens for '${envName}'.`
                 });
                 return;
             }
@@ -782,26 +1347,17 @@ const ensureSettingsServerRunning = async (
                     return;
                 }
 
-                const requiredKeys = [
-                    "accountId",
-                    "scriptId",
-                    "deploymentId",
-                    "consumerKey",
-                    "consumerSecret",
-                    "token",
-                    "tokenSecret"
-                ];
-                const missing = requiredKeys.filter((k) => typeof cfg![k] !== "string" || cfg![k].trim() === "");
-                if (missing.length > 0) {
+                const validation = await validateEnvironmentCredentials(envName, cfg);
+                if (!validation.valid) {
                     sendJson(res, 400, {
                         success: false,
-                        error: `Missing required NetSuite credential fields for '${envName}': ${missing.join(", ")}`
+                        error: validation.errorMessage || `Missing required credential fields for '${envName}'.`
                     });
                     return;
                 }
 
                 try {
-                    const stats = await syncCustomSchemaInSqlite(sqlitePath, cfg);
+                    const stats = await syncCustomSchemaInSqlite(sqlitePath, { ...cfg, _envName: envName });
                     const status = await getEnvironmentDatabaseStatus(envName);
                     sendJson(res, 200, {
                         success: true,
@@ -925,6 +1481,12 @@ const ensureSettingsServerRunning = async (
                             } catch {
                                 // oldLance doesn't exist
                             }
+
+                            await renameEnvironmentOAuth2Artifacts(
+                                fromName,
+                                toName,
+                                cleanedEnvironments[toName]
+                            );
                         } catch {
                             // Ignore rename errors for invalid names
                         }
@@ -989,36 +1551,34 @@ const ensureSettingsServerRunning = async (
                 const rawBody = await readRequestBody(req);
                 const payload = JSON.parse(rawBody);
                 const cfg = payload?.config;
+                const envName = typeof payload?.environment === "string" && payload.environment.trim() !== ""
+                    ? payload.environment.trim()
+                    : "test";
 
                 if (!cfg || typeof cfg !== "object") {
                     sendJson(res, 400, { success: false, error: "Missing environment configuration object." });
                     return;
                 }
 
-                const requiredKeys = [
-                    "accountId",
-                    "scriptId",
-                    "deploymentId",
-                    "consumerKey",
-                    "consumerSecret",
-                    "token",
-                    "tokenSecret"
-                ];
-                const missing = requiredKeys.filter(k => typeof cfg[k] !== "string" || cfg[k].trim() === "");
-                if (missing.length > 0) {
+                const validation = await validateEnvironmentCredentials(envName, cfg);
+                if (!validation.valid) {
                     sendJson(res, 400, {
                         success: false,
-                        error: `Missing required credential fields: ${missing.join(", ")}`
+                        error: validation.errorMessage || `Missing required credential fields: ${validation.missingFields.join(", ")}`
                     });
                     return;
                 }
 
                 try {
                     const start = Date.now();
-                    const response = await callNetsuiteRestletWithCredentials(cfg, {
-                        action: "RUN_SUITE_QL",
-                        query: "SELECT 1 AS ping"
-                    });
+                    const response = await callNetsuiteRestletWithCredentials(
+                        cfg,
+                        {
+                            action: "RUN_SUITE_QL",
+                            query: "SELECT 1 AS ping"
+                        },
+                        envName
+                    );
                     const elapsed = Date.now() - start;
 
                     if (response && response.success === false) {
@@ -1029,13 +1589,24 @@ const ensureSettingsServerRunning = async (
                         return;
                     }
 
+                    const status = await getOAuth2EnvironmentStatus(envName, cfg);
+                    const authTypeLabel =
+                        validation.authType === "oauth2_m2m"
+                            ? "OAuth 2.0 M2M"
+                            : validation.authType === "oauth2_auth_code"
+                                ? "OAuth 2.0 Browser"
+                                : "OAuth 1.0a TBA";
+
                     sendJson(res, 200, {
                         success: true,
-                        message: `Successfully connected to NetSuite account '${cfg.accountId}' and verified MCP RESTlet (${elapsed}ms).`
+                        status,
+                        message: `Successfully connected to NetSuite account '${cfg.accountId}' via ${authTypeLabel} and verified MCP RESTlet (${elapsed}ms).`
                     });
                 } catch (connErr: any) {
+                    const status = await getOAuth2EnvironmentStatus(envName, cfg).catch(() => undefined);
                     sendJson(res, 200, {
                         success: false,
+                        status,
                         error: connErr?.message || String(connErr)
                     });
                 }
@@ -1078,7 +1649,12 @@ export const resumeSettingsServerIfPersisted = async (
         return;
     }
     try {
-        await ensureSettingsServerRunning(mcpServer, getToolsRegistry);
+        // If another MCP process is already serving the Settings UI on DEFAULT_SETTINGS_PORT,
+        // do not spin up a duplicate server on an ephemeral port.
+        if (await isPortAlreadyServingSettings(DEFAULT_SETTINGS_PORT, persisted.token)) {
+            return;
+        }
+        await ensureSettingsServerRunning(mcpServer, getToolsRegistry, false);
     } catch (err: any) {
         console.error(`Warning: Could not auto-resume settings server: ${err?.message || err}`);
     }
@@ -1088,7 +1664,49 @@ export const startOrGetSettingsServer = async (
     mcpServer: Server,
     getToolsRegistry: () => ToolDefinition[]
 ): Promise<{ url: string; browserOpened: boolean }> => {
-    const instance = await ensureSettingsServerRunning(mcpServer, getToolsRegistry);
+    const instance = await ensureSettingsServerRunning(mcpServer, getToolsRegistry, true);
     const browserOpened = await openUrlInBrowser(instance.url);
     return { url: instance.url, browserOpened };
+};
+
+export const runInteractiveBrowserOAuthFlow = async (args: {
+    mcpServer: Server;
+    getToolsRegistry: () => ToolDefinition[];
+    environment: string;
+    config: EnvironmentConfig;
+    timeoutMs?: number;
+}): Promise<{
+    authorizeUrl: string;
+    redirectUri: string;
+    browserOpened: boolean;
+    token: StoredOAuth2Token;
+}> => {
+    await ensureSettingsServerRunning(args.mcpServer, args.getToolsRegistry, true);
+    const defaultRedirect = `http://127.0.0.1:${DEFAULT_SETTINGS_PORT}/oauth2/callback`;
+    const redirectUri =
+        typeof args.config.redirectUri === "string" && args.config.redirectUri.trim() !== ""
+            ? args.config.redirectUri.trim()
+            : defaultRedirect;
+
+    await ensureOAuthCallbackListenerForRedirectUri(redirectUri);
+
+    const { authorizeUrl, completionPromise } = startAuthCodeFlow({
+        environment: args.environment,
+        accountId: String(args.config.accountId || ""),
+        clientId: resolveBrowserClientId(args.config),
+        clientSecret: args.config.clientSecret,
+        redirectUri,
+        scope: args.config.scope,
+        waitForCompletionMs: args.timeoutMs ?? 180_000
+    });
+
+    const browserOpened = await openUrlInBrowser(authorizeUrl);
+    const token = await completionPromise!;
+
+    return {
+        authorizeUrl,
+        redirectUri,
+        browserOpened,
+        token
+    };
 };

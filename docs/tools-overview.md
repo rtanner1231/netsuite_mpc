@@ -1,6 +1,6 @@
 # Tools Overview
 
-`@rtanner1231/netsuite-dev-mcp` provides **37 specialized MCP tools** organized across **10 categories**, plus **3 MCP prompts** (`/open-settings`, `/list-environments`, and `/switch-environment`).
+`@rtanner1231/netsuite-dev-mcp` provides **38 specialized MCP tools** organized across **10 categories**, plus **4 MCP prompts** (`/open-settings`, `/authenticate`, `/list-environments`, and `/switch-environment`).
 
 Click any **Tool Name** in the tables below to view its dedicated documentation page, input parameters, complementary tool workflows, and technical inner workings.
 
@@ -21,12 +21,13 @@ Every tool is tagged with metadata that determines how it interacts with your ac
 
 ## 1. Environment, Profile & Toolset Management
 
-*Bootstrap and session-control tools. `netsuite_open_settings`, `netsuite_list_environments`, and `netsuite_switch_environment` are always available (even before configuration files are initialized) and also expose slash prompts (`/open-settings`, `/list-environments`, `/switch-environment`).*
+*Bootstrap and session-control tools. `netsuite_open_settings`, `netsuite_authenticate`, `netsuite_list_environments`, and `netsuite_switch_environment` are always available (even before configuration files are initialized) and also expose slash prompts (`/open-settings`, `/authenticate`, `/list-environments`, `/switch-environment`).*
 
 | Tool Name | Tool ID | Description | Destructive | Requires SDF |
 | :--- | :--- | :--- | :---: | :---: |
 | [Open Settings](./tools/netsuite_open_settings.md) | `netsuite_open_settings` | Launches a local graphical settings web page in your browser to configure environments, test OAuth/RESTlet connections, manage SQLite & LanceDB databases, and customize tool profiles. | No | No |
-| [List Environments](./tools/netsuite_list_environments.md) | `netsuite_list_environments` | Lists all configured NetSuite environments and their tool profiles from `env.json`, and indicates which environment, profile, and session toolsets are currently active. | No | No |
+| [Authenticate Environment](./tools/netsuite_authenticate.md) | `netsuite_authenticate` | Authenticates or verifies the NetSuite connection for an environment (launches the OAuth 2.0 PKCE browser sign-in flow or acquires/verifies OAuth 2.0 M2M and OAuth 1.0a TBA credentials). | No | No |
+| [List Environments](./tools/netsuite_list_environments.md) | `netsuite_list_environments` | Lists all configured NetSuite environments, their authentication types, and their tool profiles from `env.json`, and indicates which environment, profile, and session toolsets are currently active. | No | No |
 | [Switch Environment](./tools/netsuite_switch_environment.md) | `netsuite_switch_environment` | Switches the active NetSuite environment and/or tool profile in `state.json`, resets temporary session toolset overrides, and refreshes the client's tool list. | No | No |
 | [Manage Toolsets](./tools/netsuite_manage_toolsets.md) | `netsuite_manage_toolsets` | Dynamically activates, deactivates, resets, or lists tool categories and individual tools in memory for the current chat session while respecting profile guardrails. | No | No |
 

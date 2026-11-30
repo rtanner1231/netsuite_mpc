@@ -373,10 +373,14 @@ export const renderSettingsHtml = (token: string): string => {
         select:focus {
             border-color: var(--accent);
         }
+        .input-wrap.has-secret input {
+            padding-right: 58px;
+        }
         .secret-toggle {
             position: absolute;
             right: 8px;
-            background: none;
+            background: rgba(15, 23, 42, 0.85);
+            border-radius: 4px;
             border: none;
             color: var(--text-secondary);
             font-size: 0.75rem;
@@ -385,6 +389,134 @@ export const renderSettingsHtml = (token: string): string => {
         }
         .secret-toggle:hover {
             color: var(--text-primary);
+        }
+        .form-field.full-width {
+            grid-column: 1 / -1;
+        }
+        .env-summary-pills {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .env-summary-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--border-color);
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+        }
+        .env-summary-pill strong {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+        .env-subsection {
+            margin-top: 18px;
+            padding-top: 18px;
+            border-top: 1px solid var(--border-color);
+        }
+        .env-subsection-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .env-subsection-title {
+            font-size: 0.88rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+            margin: 0;
+        }
+        .auth-type-box {
+            padding: 14px 16px;
+            border-radius: 8px;
+            background: rgba(59, 130, 246, 0.08);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            margin-bottom: 16px;
+        }
+        .env-header-top-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .env-header-title-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .env-header-title-group h3 {
+            margin: 0;
+            font-size: 1.08rem;
+            font-weight: 600;
+        }
+        .env-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-left: auto;
+        }
+        .env-drawer-toggle-row {
+            margin-top: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .btn-drawer-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 14px;
+            border-radius: 7px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.45);
+            color: #93c5fd;
+        }
+        .btn-drawer-toggle:hover {
+            background: rgba(59, 130, 246, 0.2);
+            border-color: var(--accent);
+            color: #fff;
+        }
+        .btn-drawer-toggle.is-open {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+        }
+        .btn-drawer-toggle svg {
+            width: 15px;
+            height: 15px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+        .env-credentials-drawer {
+            margin-top: 16px;
+            padding: 18px 20px;
+            border-radius: 8px;
+            background: rgba(15, 23, 42, 0.45);
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            border-left: 3px solid var(--accent);
         }
         .help-text {
             font-size: 0.76rem;
@@ -1057,6 +1189,8 @@ export const renderSettingsHtml = (token: string): string => {
 
     <!-- Hidden file input for SQLite database picker -->
     <input type="file" id="sqliteFileInput" accept=".db,.sqlite,.sqlite3,application/x-sqlite3,application/octet-stream" style="display:none;" onchange="handleSqliteFilePicked(this)" />
+    <!-- Hidden file input for M2M Private Key (.pem) picker -->
+    <input type="file" id="m2mPrivateKeyInput" accept=".pem,.key,application/x-pem-file,text/plain" style="display:none;" onchange="handleM2MKeyFilePicked(this)" />
 
     <script>
         const SESSION_TOKEN = ${JSON.stringify(token)};
@@ -1066,6 +1200,8 @@ export const renderSettingsHtml = (token: string): string => {
             activeEnvironment: null,
             activeProfile: "default",
             environments: {},
+            oauth2StatusByEnv: {},
+            defaultOAuth2RedirectUri: "http://127.0.0.1:45821/oauth2/callback",
             appConfig: {},
             schema: {
                 environmentCredentialFields: [],
@@ -1081,6 +1217,7 @@ export const renderSettingsHtml = (token: string): string => {
         };
         let selectedEnvName = null;
         let selectedProfileByEnv = {}; // { [envName]: profileName }
+        let openCredsByEnv = {}; // { [envName]: boolean }
         let openCategoryDetails = new Set(); // tracks which category details are expanded
         let selectedGlobalSectionId = null;
         let isDirty = false;
@@ -1277,6 +1414,12 @@ export const renderSettingsHtml = (token: string): string => {
                 const prevSelectedEnv = selectedEnvName;
 
                 appState = data;
+                if (!appState.oauth2StatusByEnv) {
+                    appState.oauth2StatusByEnv = {};
+                }
+                if (!appState.defaultOAuth2RedirectUri) {
+                    appState.defaultOAuth2RedirectUri = "http://127.0.0.1:45821/oauth2/callback";
+                }
                 if (!appState.activeProfile) {
                     appState.activeProfile = DEFAULT_PROFILE_NAME;
                 }
@@ -1373,6 +1516,7 @@ export const renderSettingsHtml = (token: string): string => {
             }
 
             appState.environments[candidate] = {
+                authType: "tba",
                 accountId: "",
                 sdfId: "",
                 scriptId: "",
@@ -1381,6 +1525,12 @@ export const renderSettingsHtml = (token: string): string => {
                 consumerSecret: "",
                 token: "",
                 tokenSecret: "",
+                browserClientId: "",
+                m2mClientId: "",
+                clientSecret: "",
+                redirectUri: appState.defaultOAuth2RedirectUri || "http://127.0.0.1:45821/oauth2/callback",
+                certificateId: "",
+                privateKeyPath: "",
                 profiles: {
                     [DEFAULT_PROFILE_NAME]: createDefaultProfileObj()
                 }
@@ -1393,6 +1543,7 @@ export const renderSettingsHtml = (token: string): string => {
 
             selectedEnvName = candidate;
             selectedProfileByEnv[candidate] = DEFAULT_PROFILE_NAME;
+            openCredsByEnv[candidate] = true;
             markDirty(true);
             renderEnvSidebar();
             renderEnvEditor();
@@ -1458,6 +1609,10 @@ export const renderSettingsHtml = (token: string): string => {
                 selectedProfileByEnv[newName] = selectedProfileByEnv[oldName];
                 delete selectedProfileByEnv[oldName];
             }
+            if (openCredsByEnv[oldName] !== undefined) {
+                openCredsByEnv[newName] = openCredsByEnv[oldName];
+                delete openCredsByEnv[oldName];
+            }
 
             const existingRename = pendingRenames.find(r => r.to === oldName);
             if (existingRename) {
@@ -1469,6 +1624,10 @@ export const renderSettingsHtml = (token: string): string => {
             if (envDbStatusCache[oldName]) {
                 envDbStatusCache[newName] = envDbStatusCache[oldName];
                 delete envDbStatusCache[oldName];
+            }
+            if (appState.oauth2StatusByEnv && appState.oauth2StatusByEnv[oldName]) {
+                appState.oauth2StatusByEnv[newName] = appState.oauth2StatusByEnv[oldName];
+                delete appState.oauth2StatusByEnv[oldName];
             }
 
             if (appState.activeEnvironment === oldName) {
@@ -2215,6 +2374,115 @@ export const renderSettingsHtml = (token: string): string => {
             }
         }
 
+        function isEnvironmentAuthAndConfigReady(envName, env) {
+            if (!env || typeof env !== "object") return false;
+            const hasBase =
+                typeof env.accountId === "string" && env.accountId.trim() !== "" &&
+                typeof env.scriptId === "string" && env.scriptId.trim() !== "" &&
+                typeof env.deploymentId === "string" && env.deploymentId.trim() !== "";
+            if (!hasBase) return false;
+
+            const aType = (env.authType === "oauth2_m2m" || env.authType === "oauth2_auth_code")
+                ? env.authType
+                : "tba";
+            const oauth2Status = (appState.oauth2StatusByEnv && appState.oauth2StatusByEnv[envName]) || null;
+
+            if (aType === "tba") {
+                return (
+                    typeof env.consumerKey === "string" && env.consumerKey.trim() !== "" &&
+                    typeof env.consumerSecret === "string" && env.consumerSecret.trim() !== "" &&
+                    typeof env.token === "string" && env.token.trim() !== "" &&
+                    typeof env.tokenSecret === "string" && env.tokenSecret.trim() !== ""
+                );
+            }
+            if (aType === "oauth2_m2m") {
+                const hasKey = Boolean(oauth2Status && oauth2Status.m2mKey && oauth2Status.m2mKey.hasPrivateKey);
+                const m2mCid = env.m2mClientId || env.clientId || "";
+                return (
+                    typeof m2mCid === "string" && m2mCid.trim() !== "" &&
+                    typeof env.certificateId === "string" && env.certificateId.trim() !== "" &&
+                    hasKey
+                );
+            }
+            // oauth2_auth_code
+            const tokSt = oauth2Status
+                ? (oauth2Status.authCodeTokenStatus || oauth2Status.tokenStatus || null)
+                : null;
+            const isAuthed = Boolean(
+                tokSt &&
+                (tokSt.hasAccessToken || tokSt.hasRefreshToken) &&
+                (!tokSt.accessTokenExpired || (tokSt.hasRefreshToken && !tokSt.refreshTokenExpired))
+            );
+            const browserCid = env.browserClientId || env.clientId || "";
+            return typeof browserCid === "string" && browserCid.trim() !== "" && isAuthed;
+        }
+
+        function isCredsExpandedForEnv(envName, env) {
+            if (openCredsByEnv[envName] !== undefined) {
+                return Boolean(openCredsByEnv[envName]);
+            }
+            // Auto-expand if incomplete or unauthenticated; auto-collapse if ready
+            return !isEnvironmentAuthAndConfigReady(envName, env);
+        }
+
+        function toggleEnvCredentialsDrawer(envName) {
+            const target = envName || selectedEnvName;
+            if (!target || !appState.environments[target]) return;
+            const currentlyOpen = isCredsExpandedForEnv(target, appState.environments[target]);
+            openCredsByEnv[target] = !currentlyOpen;
+            renderEnvEditor();
+        }
+
+        function renderFieldControlHtml(field, env, extraClass = "") {
+            const val = env[field.key] ?? (field.defaultValue ?? "");
+            const inputId = "env_field_" + field.key;
+            const fieldClass = "form-field" + (extraClass ? " " + extraClass : "");
+
+            if (field.type === "select" && Array.isArray(field.options)) {
+                const optionsHtml = field.options.map(opt => {
+                    const isSelected = String(val || field.defaultValue) === String(opt.value);
+                    return \`<option value="\${escapeHtml(opt.value)}" \${isSelected ? "selected" : ""}>\${escapeHtml(opt.label)}</option>\`;
+                }).join("");
+
+                return \`
+                    <div class="\${fieldClass}">
+                        <label for="\${inputId}">
+                            <span>\${escapeHtml(field.label)}\${field.required ? '<span class="req">*</span>' : ''}</span>
+                        </label>
+                        <select
+                            id="\${inputId}"
+                            onchange="updateEnvField('\${field.key}', this.value)"
+                        >
+                            \${optionsHtml}
+                        </select>
+                        \${field.helpText ? \`<div class="help-text">\${escapeHtml(field.helpText)}</div>\` : ""}
+                    </div>
+                \`;
+            }
+
+            const inputType = field.type === "secret" ? "password" : "text";
+            const isRedirectUriField = field.key === "redirectUri";
+            return \`
+                <div class="\${fieldClass}">
+                    <label for="\${inputId}">
+                        <span>\${escapeHtml(field.label)}\${field.required ? '<span class="req">*</span>' : ''}</span>
+                        \${isRedirectUriField ? \`<button type="button" class="reset-link" onclick="copyTextToClipboard('\${escapeHtml(val || appState.defaultOAuth2RedirectUri)}', 'Redirect URI copied to clipboard!')">Copy Redirect URI</button>\` : ""}
+                    </label>
+                    <div class="input-wrap \${field.type === 'secret' ? 'has-secret' : ''}">
+                        <input
+                            type="\${inputType}"
+                            id="\${inputId}"
+                            value="\${escapeHtml(val)}"
+                            placeholder="\${escapeHtml(field.placeholder || '')}"
+                            oninput="updateEnvField('\${field.key}', this.value)"
+                        />
+                        \${field.type === "secret" ? \`<button type="button" class="secret-toggle" onclick="toggleSecretVisibility('\${inputId}', this)">Show</button>\` : ""}
+                    </div>
+                    \${field.helpText ? \`<div class="help-text">\${escapeHtml(field.helpText)}</div>\` : ""}
+                </div>
+            \`;
+        }
+
         function renderEnvEditor() {
             const container = document.getElementById("envEditorArea");
             if (!selectedEnvName || !appState.environments[selectedEnvName]) {
@@ -2230,6 +2498,13 @@ export const renderSettingsHtml = (token: string): string => {
 
             const env = appState.environments[selectedEnvName];
             ensureEnvironmentProfiles(env);
+            const currentAuthType = (env.authType === "oauth2_m2m" || env.authType === "oauth2_auth_code")
+                ? env.authType
+                : "tba";
+            env.authType = currentAuthType;
+            if (currentAuthType === "oauth2_auth_code" && (!env.redirectUri || String(env.redirectUri).trim() === "")) {
+                env.redirectUri = appState.defaultOAuth2RedirectUri || "http://127.0.0.1:45821/oauth2/callback";
+            }
 
             const selectedProfileName = getSelectedProfileName(selectedEnvName);
             const activeProf = env.profiles[selectedProfileName] || env.profiles[DEFAULT_PROFILE_NAME];
@@ -2238,30 +2513,209 @@ export const renderSettingsHtml = (token: string): string => {
             const isProfileActive = isEnvActive && (appState.activeProfile || DEFAULT_PROFILE_NAME) === selectedProfileName;
             const sdfIdMissing = !env.sdfId || String(env.sdfId).trim() === "";
 
-            let credsHtml = "";
-            appState.schema.environmentCredentialFields.forEach(field => {
-                const val = env[field.key] ?? "";
-                const inputType = field.type === "secret" ? "password" : "text";
-                const inputId = "env_field_" + field.key;
-                credsHtml += \`
-                    <div class="form-field">
-                        <label for="\${inputId}">
-                            <span>\${escapeHtml(field.label)}\${field.required ? '<span class="req">*</span>' : ''}</span>
-                        </label>
-                        <div class="input-wrap">
-                            <input
-                                type="\${inputType}"
-                                id="\${inputId}"
-                                value="\${escapeHtml(val)}"
-                                placeholder="\${escapeHtml(field.placeholder || '')}"
-                                oninput="updateEnvField('\${field.key}', this.value)"
-                            />
-                            \${field.type === "secret" ? \`<button type="button" class="secret-toggle" onclick="toggleSecretVisibility('\${inputId}', this)">Show</button>\` : ""}
+            const allFields = appState.schema.environmentCredentialFields || [];
+            const fieldByKey = {};
+            allFields.forEach(f => { fieldByKey[f.key] = f; });
+
+            // Group 1: Shared General & Endpoint fields (accountId, scriptId, deploymentId, sdfId)
+            const sharedFieldKeys = ["accountId", "scriptId", "deploymentId", "sdfId"];
+            let sharedFieldsHtml = "";
+            sharedFieldKeys.forEach(k => {
+                if (fieldByKey[k]) {
+                    sharedFieldsHtml += renderFieldControlHtml(fieldByKey[k], env);
+                }
+            });
+
+            // Group 2: Prominent Authentication Type selector + Type-Specific fields
+            const authTypeField = fieldByKey["authType"];
+            const authTypeSelectorHtml = authTypeField
+                ? renderFieldControlHtml(authTypeField, env, "full-width")
+                : "";
+
+            let authSpecificFieldsHtml = "";
+            allFields.forEach(field => {
+                if (field.key === "authType" || sharedFieldKeys.includes(field.key)) {
+                    return;
+                }
+                if (Array.isArray(field.authTypes) && !field.authTypes.includes(currentAuthType)) {
+                    return;
+                }
+                const extraClass = (field.key === "privateKeyPath" || field.key === "redirectUri") ? "full-width" : "";
+                authSpecificFieldsHtml += renderFieldControlHtml(field, env, extraClass);
+            });
+
+            // Build OAuth 2.0 helper panel for M2M or Browser Auth Code
+            const oauth2Status = (appState.oauth2StatusByEnv && appState.oauth2StatusByEnv[selectedEnvName]) || null;
+            let oauth2HelperPanelHtml = "";
+
+            if (currentAuthType === "oauth2_m2m") {
+                const keyMeta = oauth2Status && oauth2Status.m2mKey ? oauth2Status.m2mKey : null;
+                const hasKey = Boolean(keyMeta && keyMeta.hasPrivateKey);
+                const hasCert = Boolean(keyMeta && keyMeta.hasCertificate);
+                const tokSt = oauth2Status
+                    ? (oauth2Status.m2mTokenStatus || oauth2Status.tokenStatus || null)
+                    : null;
+
+                const keyBadge = hasKey
+                    ? '<span class="badge badge-active">✓ Private Key Ready (0600)</span>'
+                    : '<span class="badge badge-warning">Private Key Not Configured</span>';
+                const certBadge = hasCert
+                    ? '<span class="badge badge-active">✓ Public Certificate Ready</span>'
+                    : '';
+
+                let keyDetailsHtml = "";
+                if (hasKey && keyMeta) {
+                    keyDetailsHtml = \`
+                        <div class="db-meta" style="margin-top:8px;">
+                            <div><strong>Key Algorithm:</strong> \${escapeHtml(keyMeta.algorithm || "RSA / ECDSA")}</div>
+                            \${keyMeta.privateKeyPath ? \`<div><strong>Private Key File:</strong> <code>\${escapeHtml(keyMeta.privateKeyPath)}</code> <em>(write-only, never sent to browser)</em></div>\` : ""}
+                            \${keyMeta.validTo ? \`<div><strong>Certificate Valid Until:</strong> \${escapeHtml(keyMeta.validTo)}</div>\` : ""}
+                            \${(tokSt && tokSt.hasAccessToken && !tokSt.accessTokenExpired && tokSt.expiresAt)
+                                ? \`<div><strong>Cached Bearer Token:</strong> Valid until \${escapeHtml(formatTimestamp(tokSt.expiresAt))}</div>\`
+                                : ""
+                            }
                         </div>
-                        \${field.helpText ? \`<div class="help-text">\${escapeHtml(field.helpText)}</div>\` : ""}
+                    \`;
+                } else {
+                    keyDetailsHtml = \`
+                        <div class="db-meta" style="margin-top:8px;">
+                            <div>No M2M private key is stored for <strong>\${escapeHtml(selectedEnvName)}</strong> yet.</div>
+                            <div style="margin-top:4px;">
+                                <strong>Quick Setup:</strong>
+                                1) Click <strong>Generate Keypair &amp; Download Certificate (.pem)</strong> below.
+                                2) In NetSuite, go to <em>Setup &gt; Integration &gt; OAuth 2.0 Client Credentials (M2M) Setup &gt; Create New</em> and upload the downloaded <code>.pem</code> file.
+                                3) Copy the resulting <strong>Certificate ID</strong> from NetSuite into the field above.
+                            </div>
+                        </div>
+                    \`;
+                }
+
+                oauth2HelperPanelHtml = \`
+                    <div class="db-box" style="margin-top: 16px;">
+                        <div>
+                            <div class="db-box-header">
+                                <span class="db-box-title">OAuth 2.0 M2M Certificate &amp; Private Key</span>
+                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    \${keyBadge}
+                                    \${certBadge}
+                                </div>
+                            </div>
+                            \${keyDetailsHtml}
+                        </div>
+                        <div class="db-actions" style="margin-top: 12px;">
+                            <button
+                                type="button"
+                                class="btn btn-sm \${!hasKey ? 'btn-primary' : ''}"
+                                id="genM2MCertBtn"
+                                onclick="generateAndDownloadM2MCert()"
+                                title="Generates an RSA-3072 keypair + 2-year X.509 certificate, saves the private key with 0600 permissions, and downloads the public .pem certificate for NetSuite"
+                            >
+                                \${hasKey ? "Regenerate Keypair & Download Certificate (.pem)" : "Generate Keypair & Download Certificate (.pem)"}
+                            </button>
+                            <div class="db-actions-group">
+                                \${hasCert ? \`
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-ghost"
+                                    onclick="downloadM2MCert()"
+                                    title="Download the public X.509 certificate (.pem) to upload into NetSuite"
+                                >
+                                    Download Public Certificate (.pem)
+                                </button>
+                                \` : ""}
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-ghost"
+                                    onclick="triggerM2MKeyFilePicker()"
+                                    title="Upload an existing RSA or ECDSA private key (.pem) that you already registered in NetSuite"
+                                >
+                                    Upload Existing Private Key (.pem)...
+                                </button>
+                            </div>
+                        </div>
+                        <div id="oauth2ActionResult" class="test-result"></div>
                     </div>
                 \`;
-            });
+            } else if (currentAuthType === "oauth2_auth_code") {
+                const tokSt = oauth2Status
+                    ? (oauth2Status.authCodeTokenStatus || oauth2Status.tokenStatus || null)
+                    : null;
+                const isAuthorized = Boolean(
+                    tokSt &&
+                    (tokSt.hasAccessToken || tokSt.hasRefreshToken) &&
+                    (!tokSt.accessTokenExpired || (tokSt.hasRefreshToken && !tokSt.refreshTokenExpired))
+                );
+                const hasRefresh = Boolean(tokSt && tokSt.hasRefreshToken);
+                const refreshExpired = Boolean(tokSt && tokSt.refreshTokenExpired);
+                const effectiveRedirectUri = env.redirectUri || appState.defaultOAuth2RedirectUri || "http://127.0.0.1:45821/oauth2/callback";
+
+                let statusBadge = '<span class="badge badge-warning">Not Yet Authorized</span>';
+                if (isAuthorized) {
+                    statusBadge = '<span class="badge badge-active">✓ Authorized</span>';
+                } else if (refreshExpired || (tokSt && tokSt.lastError)) {
+                    statusBadge = '<span class="badge badge-destructive">Expired — Re-Authorize Required</span>';
+                }
+
+                let tokenDetailsHtml = "";
+                if (isAuthorized && tokSt) {
+                    tokenDetailsHtml = \`
+                        <div class="db-meta" style="margin-top:8px;">
+                            \${tokSt.expiresAt ? \`<div><strong>Access Token Expires:</strong> \${escapeHtml(formatTimestamp(tokSt.expiresAt))} <em>(auto-refreshes automatically)</em></div>\` : ""}
+                            \${tokSt.refreshExpiresAt ? \`<div><strong>7-Day Refresh Token Valid Until:</strong> \${escapeHtml(formatTimestamp(tokSt.refreshExpiresAt))}</div>\` : ""}
+                            <div><strong>Callback Redirect URI:</strong> <code>\${escapeHtml(effectiveRedirectUri)}</code></div>
+                        </div>
+                    \`;
+                } else {
+                    tokenDetailsHtml = \`
+                        <div class="db-meta" style="margin-top:8px;">
+                            \${(tokSt && tokSt.lastError) ? \`<div style="color:#fca5a5; margin-bottom:4px;"><strong>Last Status:</strong> \${escapeHtml(tokSt.lastError)}</div>\` : ""}
+                            <div>Click <strong>Authorize in Browser</strong> below (or run the <code>netsuite_authenticate</code> tool in your AI assistant) to sign in to NetSuite and grant access.</div>
+                            <div style="margin-top:4px;">Ensure your NetSuite Integration Record has <strong>Authorization Code Grant</strong> checked and <strong>Redirect URI</strong> set to <code>\${escapeHtml(effectiveRedirectUri)}</code>.</div>
+                        </div>
+                    \`;
+                }
+
+                oauth2HelperPanelHtml = \`
+                    <div class="db-box" style="margin-top: 16px;">
+                        <div>
+                            <div class="db-box-header">
+                                <span class="db-box-title">OAuth 2.0 Browser Sign-In Status (PKCE)</span>
+                                \${statusBadge}
+                            </div>
+                            \${tokenDetailsHtml}
+                        </div>
+                        <div class="db-actions" style="margin-top: 12px;">
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                id="browserAuthBtn"
+                                onclick="authorizeEnvironmentInBrowser()"
+                            >
+                                \${isAuthorized ? "Re-Authorize in Browser" : "Authorize in Browser"}
+                            </button>
+                            <div class="db-actions-group">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-ghost"
+                                    onclick="copyTextToClipboard('\${escapeHtml(effectiveRedirectUri)}', 'Redirect URI copied to clipboard!')"
+                                >
+                                    Copy Redirect URI
+                                </button>
+                                \${(isAuthorized || hasRefresh) ? \`
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-danger"
+                                    onclick="revokeEnvironmentTokens()"
+                                >
+                                    Clear Stored Tokens
+                                </button>
+                                \` : ""}
+                            </div>
+                        </div>
+                        <div id="oauth2ActionResult" class="test-result"></div>
+                    </div>
+                \`;
+            }
 
             // Profile selector dropdown options
             const profileNames = Object.keys(env.profiles);
@@ -2543,49 +2997,153 @@ export const renderSettingsHtml = (token: string): string => {
                 \`;
             });
 
-            // System tools count: list_environments, switch_environment, open_settings (+ manage_toolsets when dynamic activation is on)
-            const systemToolsCount = activeProf.allowDynamicActivation !== false ? 4 : 3;
+            // System tools count: list_environments, switch_environment, open_settings, authenticate (+ manage_toolsets when dynamic activation is on)
+            const systemToolsCount = activeProf.allowDynamicActivation !== false ? 5 : 4;
             const totalInitialTools = totalBaselineEnabledCount + systemToolsCount;
             const isHeavyContext = totalInitialTools > 20;
 
+            const isCredsOpen = isCredsExpandedForEnv(selectedEnvName, env);
+            const isReady = isEnvironmentAuthAndConfigReady(selectedEnvName, env);
+            const authTypeShortLabel =
+                currentAuthType === "oauth2_m2m"
+                    ? "OAuth 2.0 M2M"
+                    : currentAuthType === "oauth2_auth_code"
+                        ? "OAuth 2.0 Browser"
+                        : "OAuth 1.0a TBA";
+
+            const tokStForHeader = oauth2Status
+                ? (oauth2Status.authCodeTokenStatus || oauth2Status.tokenStatus || null)
+                : null;
+            const isBrowserAuthedForHeader = Boolean(
+                tokStForHeader &&
+                (tokStForHeader.hasAccessToken || tokStForHeader.hasRefreshToken) &&
+                (!tokStForHeader.accessTokenExpired || (tokStForHeader.hasRefreshToken && !tokStForHeader.refreshTokenExpired))
+            );
+            const hasM2MKeyForHeader = Boolean(oauth2Status && oauth2Status.m2mKey && oauth2Status.m2mKey.hasPrivateKey);
+
+            let authStatusSmallBadge = "";
+            if (currentAuthType === "oauth2_auth_code") {
+                authStatusSmallBadge = isBrowserAuthedForHeader
+                    ? '<span class="badge badge-active">✓ Authorized</span>'
+                    : '<span class="badge badge-warning">Sign-In Required</span>';
+            } else if (currentAuthType === "oauth2_m2m") {
+                authStatusSmallBadge = (hasM2MKeyForHeader && isReady)
+                    ? '<span class="badge badge-active">✓ Key Ready</span>'
+                    : '<span class="badge badge-warning">Setup Needed</span>';
+            } else {
+                authStatusSmallBadge = isReady
+                    ? '<span class="badge badge-active">✓ Configured</span>'
+                    : '<span class="badge badge-warning">Setup Needed</span>';
+            }
+
+            const summaryPillsHtml = \`
+                <div class="env-summary-pills">
+                    <span class="env-summary-pill">
+                        <span>Account:</span>
+                        <strong>\${escapeHtml(env.accountId || "Not set")}</strong>
+                    </span>
+                    <span class="env-summary-pill">
+                        <span>Auth:</span>
+                        <strong>\${escapeHtml(authTypeShortLabel)}</strong>
+                        \${authStatusSmallBadge}
+                    </span>
+                    <span class="env-summary-pill">
+                        <span>RESTlet:</span>
+                        <strong>\${escapeHtml(env.scriptId || "Not set")}</strong>
+                    </span>
+                    <span class="env-summary-pill">
+                        <span>SDF CLI:</span>
+                        <strong>\${escapeHtml(env.sdfId ? env.sdfId : "Disabled")}</strong>
+                    </span>
+                </div>
+            \`;
+
             container.innerHTML = \`
                 <div class="card">
-                    <div class="card-header">
-                        <div>
+                    <div class="env-header-top-row">
+                        <div class="env-header-title-group">
                             <h3>Environment: \${escapeHtml(selectedEnvName)}</h3>
-                            <p>Configure NetSuite OAuth 1.0a credentials, RESTlet endpoints, and SuiteCloud CLI Auth ID.</p>
-                        </div>
-                        <div style="display:flex; gap:8px; align-items:center;">
                             \${isEnvActive
-                                ? \`<span class="badge badge-active" style="padding:6px 12px; font-size:0.78rem;">✓ Active Environment (\${escapeHtml(appState.activeProfile || 'default')})</span>\`
+                                ? \`<span class="badge badge-active" style="padding:4px 10px; font-size:0.74rem;">✓ Active (\${escapeHtml(appState.activeProfile || 'default')})</span>\`
                                 : \`<button class="btn btn-sm" onclick="setAsActiveEnvironmentAndProfile('\${escapeHtml(selectedEnvName)}', '\${escapeHtml(selectedProfileName)}')">Set as Active Environment</button>\`
                             }
+                        </div>
+                        <div class="env-header-actions">
+                            \${currentAuthType === "oauth2_auth_code"
+                                ? \`<button
+                                    type="button"
+                                    class="btn btn-sm \${!isBrowserAuthedForHeader ? 'btn-primary' : ''}"
+                                    onclick="authorizeEnvironmentInBrowser()"
+                                >
+                                    \${isBrowserAuthedForHeader ? "Re-Authorize in Browser" : "Authorize in Browser"}
+                                </button>\`
+                                : ""
+                            }
+                            <button type="button" class="btn btn-sm" id="testConnBtn" onclick="testCurrentEnvironmentConnection()">Test Connection</button>
+                        </div>
+                    </div>
+
+                    \${summaryPillsHtml}
+
+                    <div class="env-drawer-toggle-row">
+                        <button
+                            type="button"
+                            class="btn-drawer-toggle \${isCredsOpen ? 'is-open' : ''}"
+                            onclick="toggleEnvCredentialsDrawer('\${escapeHtml(selectedEnvName)}')"
+                        >
+                            <svg viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="3"></circle>
+                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                            </svg>
+                            <span>\${isCredsOpen ? "Hide Connection &amp; Auth Settings ▲" : "Edit Connection &amp; Auth Settings ▼"}</span>
+                        </button>
+                    </div>
+
+                    <div id="testConnResult" class="test-result"></div>
+
+                    <div id="envCredentialsDrawer" class="env-credentials-drawer" style="display: \${isCredsOpen ? 'block' : 'none'};">
+                        <div class="env-subsection-header" style="margin-top: 0;">
+                            <h4 class="env-subsection-title">1. General &amp; Endpoint Settings</h4>
                             <button class="btn btn-sm btn-danger" onclick="deleteEnvironment('\${escapeHtml(selectedEnvName)}')">Delete Environment</button>
                         </div>
-                    </div>
 
-                    <div class="form-grid" style="margin-bottom: 20px;">
-                        <div class="form-field">
-                            <label for="env_name_input">Environment Name <span class="req">*</span></label>
-                            <input
-                                type="text"
-                                id="env_name_input"
-                                value="\${escapeHtml(selectedEnvName)}"
-                                onchange="renameSelectedEnvironment(this.value)"
-                            />
-                            <div class="help-text">Key used in env.json, state.json, and for &lt;environment&gt;.db schema files.</div>
+                        <div class="form-grid">
+                            <div class="form-field">
+                                <label for="env_name_input">Environment Name <span class="req">*</span></label>
+                                <input
+                                    type="text"
+                                    id="env_name_input"
+                                    value="\${escapeHtml(selectedEnvName)}"
+                                    onchange="renameSelectedEnvironment(this.value)"
+                                />
+                                <div class="help-text">Key used in env.json, state.json, and for &lt;environment&gt;.db schema files.</div>
+                            </div>
+                            \${sharedFieldsHtml}
+                        </div>
+
+                        <div class="env-subsection">
+                            <div class="env-subsection-header">
+                                <h4 class="env-subsection-title">2. NetSuite API Authentication</h4>
+                            </div>
+
+                            <div class="auth-type-box">
+                                <div class="form-grid">
+                                    \${authTypeSelectorHtml}
+                                </div>
+                            </div>
+
+                            <div class="form-grid">
+                                \${authSpecificFieldsHtml}
+                            </div>
+
+                            \${oauth2HelperPanelHtml}
+                        </div>
+
+                        <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+                            <div class="help-text">Tip: Once configured, you can collapse this section so your Schema and Tool Profiles stay at the top of the page.</div>
+                            <button type="button" class="btn btn-sm btn-ghost" onclick="toggleEnvCredentialsDrawer('\${escapeHtml(selectedEnvName)}')">Collapse Connection &amp; Auth ▲</button>
                         </div>
                     </div>
-
-                    <div class="form-grid">
-                        \${credsHtml}
-                    </div>
-
-                    <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
-                        <div class="help-text">Verify your OAuth credentials and RESTlet deployment before saving.</div>
-                        <button class="btn" id="testConnBtn" onclick="testCurrentEnvironmentConnection()">Test Connection</button>
-                    </div>
-                    <div id="testConnResult" class="test-result"></div>
                 </div>
 
                 <div class="card">
@@ -2762,6 +3320,18 @@ export const renderSettingsHtml = (token: string): string => {
             appState.environments[selectedEnvName][key] = value;
             markDirty(true);
 
+            if (key === "authType") {
+                if (value === "oauth2_auth_code" && !appState.environments[selectedEnvName].redirectUri) {
+                    appState.environments[selectedEnvName].redirectUri =
+                        appState.defaultOAuth2RedirectUri || "http://127.0.0.1:45821/oauth2/callback";
+                }
+                openCredsByEnv[selectedEnvName] = true;
+                renderEnvSidebar();
+                renderEnvEditor();
+                void refreshOAuth2Status(selectedEnvName);
+                return;
+            }
+
             if (key === "sdfId") {
                 const nowSdfEmpty = !value || String(value).trim() === "";
                 if (prevSdfEmpty !== nowSdfEmpty) {
@@ -2778,9 +3348,248 @@ export const renderSettingsHtml = (token: string): string => {
             }
         }
 
+        async function refreshOAuth2Status(envName) {
+            if (!envName) return;
+            try {
+                const res = await fetch("/api/oauth2/status?token=" + encodeURIComponent(SESSION_TOKEN) + "&env=" + encodeURIComponent(envName));
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data.success && data.status) {
+                    if (!appState.oauth2StatusByEnv) appState.oauth2StatusByEnv = {};
+                    appState.oauth2StatusByEnv[envName] = data.status;
+                    if (selectedEnvName === envName) {
+                        renderEnvEditor();
+                    }
+                }
+            } catch {
+                // ignore background status errors
+            }
+        }
+
+        async function copyTextToClipboard(text, successMsg) {
+            try {
+                await navigator.clipboard.writeText(text);
+                showInlineResult("oauth2ActionResult", "✓ " + (successMsg || "Copied to clipboard."), "ok", true);
+            } catch {
+                showInlineResult("oauth2ActionResult", "Copy this value: " + text, "ok", true);
+            }
+        }
+
+        function downloadM2MCert(envNameOverride) {
+            const envName = envNameOverride || selectedEnvName;
+            if (!envName) return;
+            const downloadUrl = "/api/oauth2/download-m2m-cert?token=" + encodeURIComponent(SESSION_TOKEN) + "&env=" + encodeURIComponent(envName);
+            const link = document.createElement("a");
+            link.href = downloadUrl;
+            link.download = envName.replace(/[^a-zA-Z0-9._-]/g, "_") + "_m2m_cert.pem";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        async function generateAndDownloadM2MCert() {
+            if (!selectedEnvName || !appState.environments[selectedEnvName]) return;
+            const envName = selectedEnvName;
+            const env = appState.environments[envName];
+            const hasExistingKey = Boolean(appState.oauth2StatusByEnv?.[envName]?.m2mKey?.hasPrivateKey);
+
+            if (hasExistingKey) {
+                const ok = confirm(
+                    "Generate a new M2M keypair and certificate for '" + envName + "'?\\n\\n" +
+                    "This will overwrite the existing managed private key for '" + envName + "'. You will need to upload the newly downloaded .pem certificate to NetSuite and update your Certificate ID."
+                );
+                if (!ok) return;
+            }
+
+            const btn = document.getElementById("genM2MCertBtn");
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = "Generating RSA-3072 Keypair...";
+            }
+
+            try {
+                const res = await fetch("/api/oauth2/generate-m2m-cert?token=" + encodeURIComponent(SESSION_TOKEN) + "&env=" + encodeURIComponent(envName), {
+                    method: "POST"
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || ("HTTP " + res.status));
+                }
+
+                env.privateKeyPath = data.privateKeyPath;
+                if (savedSnapshot && savedSnapshot.environments && savedSnapshot.environments[envName]) {
+                    savedSnapshot.environments[envName].privateKeyPath = data.privateKeyPath;
+                }
+                if (!appState.oauth2StatusByEnv) appState.oauth2StatusByEnv = {};
+                appState.oauth2StatusByEnv[envName] = data.status;
+
+                renderEnvEditor();
+                downloadM2MCert(envName);
+                showInlineResult(
+                    "oauth2ActionResult",
+                    "✓ " + data.message + " Your browser is downloading the public certificate (.pem) to upload into NetSuite.",
+                    "ok",
+                    true
+                );
+            } catch (err) {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = "Generate Keypair & Download Certificate (.pem)";
+                }
+                showInlineResult(
+                    "oauth2ActionResult",
+                    "✗ Failed to generate M2M keypair: " + err.message,
+                    "err",
+                    true
+                );
+            }
+        }
+
+        function triggerM2MKeyFilePicker() {
+            const input = document.getElementById("m2mPrivateKeyInput");
+            if (!input) return;
+            input.value = "";
+            input.click();
+        }
+
+        async function handleM2MKeyFilePicked(inputEl) {
+            const file = inputEl.files && inputEl.files[0];
+            if (!file || !selectedEnvName) return;
+            const envName = selectedEnvName;
+            const env = appState.environments[envName];
+
+            try {
+                const pemText = await file.text();
+                const res = await fetch("/api/oauth2/upload-m2m-key?token=" + encodeURIComponent(SESSION_TOKEN) + "&env=" + encodeURIComponent(envName), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ privateKeyPem: pemText })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || ("HTTP " + res.status));
+                }
+
+                if (env) {
+                    env.privateKeyPath = data.privateKeyPath;
+                }
+                if (savedSnapshot && savedSnapshot.environments && savedSnapshot.environments[envName]) {
+                    savedSnapshot.environments[envName].privateKeyPath = data.privateKeyPath;
+                }
+                if (!appState.oauth2StatusByEnv) appState.oauth2StatusByEnv = {};
+                appState.oauth2StatusByEnv[envName] = data.status;
+
+                renderEnvEditor();
+                showInlineResult("oauth2ActionResult", "✓ " + data.message, "ok", true);
+            } catch (err) {
+                showInlineResult(
+                    "oauth2ActionResult",
+                    "✗ Failed to save private key: " + err.message,
+                    "err",
+                    true
+                );
+            }
+        }
+
+        let oauth2AuthPollTimer = null;
+
+        async function authorizeEnvironmentInBrowser() {
+            if (!selectedEnvName || !appState.environments[selectedEnvName]) return;
+            const envName = selectedEnvName;
+            const env = appState.environments[envName];
+            const startedAt = Date.now();
+
+            try {
+                const res = await fetch("/api/oauth2/start-browser-auth?token=" + encodeURIComponent(SESSION_TOKEN), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        environment: envName,
+                        config: env
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || ("HTTP " + res.status));
+                }
+
+                window.open(data.authorizeUrl, "_blank", "noopener");
+                showInlineResult(
+                    "oauth2ActionResult",
+                    "Opened NetSuite OAuth 2.0 sign-in page in a new browser tab. Complete sign-in and click Allow in NetSuite—this page will update automatically.",
+                    "ok",
+                    true
+                );
+
+                if (oauth2AuthPollTimer) {
+                    clearInterval(oauth2AuthPollTimer);
+                }
+                oauth2AuthPollTimer = setInterval(async () => {
+                    if (Date.now() - startedAt > 180000) {
+                        clearInterval(oauth2AuthPollTimer);
+                        oauth2AuthPollTimer = null;
+                        return;
+                    }
+                    try {
+                        const stRes = await fetch("/api/oauth2/status?token=" + encodeURIComponent(SESSION_TOKEN) + "&env=" + encodeURIComponent(envName));
+                        if (!stRes.ok) return;
+                        const stData = await stRes.json();
+                        if (stData.success && stData.status) {
+                            const ts = stData.status.authCodeTokenStatus || stData.status.tokenStatus;
+                            if (ts && ts.updatedAt && ts.updatedAt >= startedAt && (ts.hasAccessToken || ts.hasRefreshToken)) {
+                                clearInterval(oauth2AuthPollTimer);
+                                oauth2AuthPollTimer = null;
+                                if (!appState.oauth2StatusByEnv) appState.oauth2StatusByEnv = {};
+                                appState.oauth2StatusByEnv[envName] = stData.status;
+                                if (selectedEnvName === envName) {
+                                    renderEnvEditor();
+                                }
+                                showBanner(
+                                    "<strong>OAuth 2.0 Authorization Complete!</strong> Environment '" + escapeHtml(envName) + "' is now connected to NetSuite.",
+                                    "success"
+                                );
+                            }
+                        }
+                    } catch {
+                        // ignore poll errors
+                    }
+                }, 2000);
+            } catch (err) {
+                showInlineResult(
+                    "oauth2ActionResult",
+                    "✗ Could not start browser authorization: " + err.message,
+                    "err",
+                    true
+                );
+            }
+        }
+
+        async function revokeEnvironmentTokens() {
+            if (!selectedEnvName) return;
+            const envName = selectedEnvName;
+            if (!confirm("Clear stored OAuth 2.0 tokens for '" + envName + "'?")) return;
+
+            try {
+                const res = await fetch("/api/oauth2/revoke?token=" + encodeURIComponent(SESSION_TOKEN) + "&env=" + encodeURIComponent(envName), {
+                    method: "POST"
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || ("HTTP " + res.status));
+                }
+                if (!appState.oauth2StatusByEnv) appState.oauth2StatusByEnv = {};
+                appState.oauth2StatusByEnv[envName] = data.status;
+                renderEnvEditor();
+                showInlineResult("oauth2ActionResult", "✓ " + data.message, "ok", true);
+            } catch (err) {
+                showInlineResult("oauth2ActionResult", "✗ " + err.message, "err", true);
+            }
+        }
+
         async function testCurrentEnvironmentConnection() {
             if (!selectedEnvName || !appState.environments[selectedEnvName]) return;
-            const env = appState.environments[selectedEnvName];
+            const envName = selectedEnvName;
+            const env = appState.environments[envName];
             const btn = document.getElementById("testConnBtn");
 
             btn.disabled = true;
@@ -2791,9 +3600,14 @@ export const renderSettingsHtml = (token: string): string => {
                 const res = await fetch("/api/test-connection?token=" + encodeURIComponent(SESSION_TOKEN), {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ config: env })
+                    body: JSON.stringify({ environment: envName, config: env })
                 });
                 const data = await res.json();
+                if (data.status) {
+                    if (!appState.oauth2StatusByEnv) appState.oauth2StatusByEnv = {};
+                    appState.oauth2StatusByEnv[envName] = data.status;
+                    renderEnvEditor();
+                }
                 if (data.success) {
                     showInlineResult("testConnResult", "✓ " + data.message, "ok", true);
                 } else {
@@ -2802,8 +3616,11 @@ export const renderSettingsHtml = (token: string): string => {
             } catch (err) {
                 showInlineResult("testConnResult", "✗ Request failed: " + err.message, "err", true);
             } finally {
-                btn.disabled = false;
-                btn.textContent = "Test Connection";
+                const currentBtn = document.getElementById("testConnBtn");
+                if (currentBtn) {
+                    currentBtn.disabled = false;
+                    currentBtn.textContent = "Test Connection";
+                }
             }
         }
 
@@ -3034,8 +3851,15 @@ export const renderSettingsHtml = (token: string): string => {
                     lastConfigVersion = data.configVersion;
                 }
                 pendingRenames = [];
+                // Reset manual drawer expansion for ready environments so saving collapses configured credentials cleanly
+                Object.keys(appState.environments).forEach(eName => {
+                    if (isEnvironmentAuthAndConfigReady(eName, appState.environments[eName])) {
+                        openCredsByEnv[eName] = false;
+                    }
+                });
                 takeSavedSnapshot();
                 markDirty(false);
+                renderEnvEditor();
                 if (selectedEnvName) {
                     void refreshDbStatus(selectedEnvName);
                 }
@@ -3114,6 +3938,21 @@ export const renderSettingsHtml = (token: string): string => {
                             }
                             lastServerPid = data.pid;
                         }
+                        if (data.type === "oauth2-updated") {
+                            if (data.environment) {
+                                void refreshOAuth2Status(data.environment);
+                            } else if (selectedEnvName) {
+                                void refreshOAuth2Status(selectedEnvName);
+                            }
+                            if (data.success && data.environment) {
+                                showBanner(
+                                    "<strong>OAuth 2.0 Authorization Complete!</strong> Environment '" + escapeHtml(data.environment) + "' is now connected to NetSuite.",
+                                    "success"
+                                );
+                            } else if (data.success === false && data.error) {
+                                showBanner("OAuth 2.0 authorization failed: " + escapeHtml(data.error), "error");
+                            }
+                        }
                         if (data.type === "config-changed" || data.type === "connected") {
                             handleIncomingConfigUpdate(data);
                         }
@@ -3156,6 +3995,15 @@ export const renderSettingsHtml = (token: string): string => {
                 }
             }
         }
+
+        window.addEventListener("message", (evt) => {
+            if (evt.data && evt.data.type === "netsuite-mcp-oauth2-complete") {
+                const envName = evt.data.environment || selectedEnvName;
+                if (envName) {
+                    void refreshOAuth2Status(envName);
+                }
+            }
+        });
 
         connectServerEvents();
         setInterval(checkServerHeartbeat, 10000);

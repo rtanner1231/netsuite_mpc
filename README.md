@@ -1,6 +1,6 @@
 # NetSuite MCP Server (`@rtanner1231/netsuite-dev-mcp`)
 
-The **NetSuite Model Context Protocol (MCP) Server** bridges AI assistants (such as Claude, OpenCode, Codex, and Cursor) with your NetSuite environments. It provides 37 specialized tools for semantic schema discovery, SuiteQL querying, record operations, Saved Search and SuiteAnalytics Dataset creation, SuiteScript execution and log inspection, File Cabinet and SDF deployments, Custom Record/Field/List management, Translation Collections, and live Advanced PDF & Email Template rendering.
+The **NetSuite Model Context Protocol (MCP) Server** bridges AI assistants (such as Claude, OpenCode, Codex, and Cursor) with your NetSuite environments. It provides 38 specialized tools for semantic schema discovery, SuiteQL querying, record operations, Saved Search and SuiteAnalytics Dataset creation, SuiteScript execution and log inspection, File Cabinet and SDF deployments, Custom Record/Field/List management, Translation Collections, and live Advanced PDF & Email Template rendering.
 
 ---
 
@@ -19,7 +19,7 @@ Before running the MCP server, ensure you have the following set up:
      ```
    - *(Note: The SuiteCloud CLI requires **Java JDK 17 or 21** installed on your machine. Once installed, authenticate your NetSuite account using `suitecloud account:setup` to create an Auth ID / `sdfId`.)*
 3. **NetSuite Backend Components ([`rl_mcp_services.js`](./netsuitescripts/rl_mcp_services.js) & [`MCPSchemaLoad.html`](./netsuitescripts/MCPSchemaLoad.html)):**
-   - **MCP Services RESTlet ([`netsuitescripts/rl_mcp_services.js`](./netsuitescripts/rl_mcp_services.js)):** Upload and deploy this RESTlet in your NetSuite environment, and create an OAuth 1.0a Integration Record and Access Token.
+   - **MCP Services RESTlet ([`netsuitescripts/rl_mcp_services.js`](./netsuitescripts/rl_mcp_services.js)):** Upload and deploy this RESTlet in your NetSuite environment, and configure your choice of **OAuth 2.0 Browser Sign-In (PKCE)**, **OAuth 2.0 Machine-to-Machine (M2M)**, or **OAuth 1.0a Token-Based Authentication (TBA)**.
    - **MCP Schema Loader ([`netsuitescripts/MCPSchemaLoad.html`](./netsuitescripts/MCPSchemaLoad.html)):** Upload and open this utility in your NetSuite File Cabinet to extract your account's native and custom schema into a local SQLite database (`.db`).
    - *(Tip: You can also download both version-matched files with one click from the **Resources** tab inside the **`/open-settings`** web interface!)*
    - 👉 **See the [NetSuite Backend & Schema Setup Guide](./docs/netsuite-setup.md) for step-by-step instructions.**
@@ -127,8 +127,8 @@ You do not need to manually create configuration files before starting.
 1. Launch your AI client and run the **`/open-settings`** MCP prompt (or ask your assistant: *"Open the NetSuite MCP settings"*).
 2. The server will launch a local web interface in your browser (`http://127.0.0.1:45821/?token=...`).
 3. In the Settings UI:
-   - Create an environment (e.g., `Sandbox` or `Prod`), enter your NetSuite OAuth 1.0a & RESTlet credentials, and click **Test Connection**.
-   - Click **Load SQLite Database...** to upload the initial schema database exported from `MCPSchemaLoad.html`, then click **Build / Rebuild Vector Database**. *(After initial setup, you can click **Update Custom Records & Fields** directly in the Settings UI at any time to sync custom record types and custom fields in place via SuiteQL!)*
+   - Create an environment (e.g., `Sandbox` or `Prod`), choose your **Authentication Type** (**OAuth 2.0 Browser Sign-In**, **OAuth 2.0 Machine-to-Machine** with the built-in one-click `.pem` certificate generator, or **OAuth 1.0a TBA**), enter your RESTlet & OAuth details, and click **Test Connection**.
+   - Click **Load SQLite Database...** to upload the initial schema database exported from `MCPSchemaLoad.html`, then click **Build / Rebuild Vector Database**. *(After initial setup, you can click **Sync Custom Schema** directly in the Settings UI at any time to sync custom record types and custom fields in place via SuiteQL!)*
    - Click **Save Changes** to initialize your configuration and activate your tools.
 
 👉 **For complete details on environments, tool profiles, security guardrails, and project settings, read the [Settings & Configuration Guide](./docs/settings.md).**
@@ -137,9 +137,9 @@ You do not need to manually create configuration files before starting.
 
 ## Documentation
 
-- **[NetSuite Backend & Schema Setup Guide](./docs/netsuite-setup.md)** — How to deploy the RESTlet, create OAuth 1.0a tokens, set up SuiteCloud CLI, and generate the SQLite schema database.
+- **[NetSuite Backend & Schema Setup Guide](./docs/netsuite-setup.md)** — Beginner-friendly step-by-step instructions for deploying the RESTlet, setting up OAuth 2.0 Browser Sign-In (Admin + User sections), OAuth 2.0 Machine-to-Machine (with in-app `.pem` certificate generation), or OAuth 1.0a TBA, configuring SuiteCloud CLI, and generating the SQLite schema database.
 - **[Settings & Configuration Guide](./docs/settings.md)** — Complete guide to the Settings UI, environments, profiles, destructive/SDF guardrails, dynamic session toolsets, and project build defaults.
-- **[Tools Overview](./docs/tools-overview.md)** — Categorized tables of all 37 MCP tools with descriptions and metadata.
+- **[Tools Overview](./docs/tools-overview.md)** — Categorized tables of all 38 MCP tools with descriptions and metadata.
 
 ---
 
@@ -149,6 +149,7 @@ Click any tool below to view its detailed documentation, parameters, complementa
 
 ### 1. Environment, Profile & Toolset Management
 - [Open Settings](./docs/tools/netsuite_open_settings.md) (`netsuite_open_settings`)
+- [Authenticate Environment](./docs/tools/netsuite_authenticate.md) (`netsuite_authenticate`)
 - [List Environments](./docs/tools/netsuite_list_environments.md) (`netsuite_list_environments`)
 - [Switch Environment](./docs/tools/netsuite_switch_environment.md) (`netsuite_switch_environment`)
 - [Manage Toolsets](./docs/tools/netsuite_manage_toolsets.md) (`netsuite_manage_toolsets`)

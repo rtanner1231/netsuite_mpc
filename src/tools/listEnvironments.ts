@@ -86,7 +86,15 @@ export const listEnvironmentsTool: ToolDefinition = {
                 const envCfg = environments[envName];
                 const isCurrentEnv = envName === activeEnv;
                 const marker = isCurrentEnv ? "* " : "  ";
-                const suffix = isCurrentEnv ? " (current environment)" : "";
+                const authLabel =
+                    envCfg.authType === "oauth2_m2m"
+                        ? "OAuth 2.0 M2M"
+                        : envCfg.authType === "oauth2_auth_code"
+                            ? "OAuth 2.0 Browser"
+                            : "OAuth 1.0a TBA";
+                const suffix = isCurrentEnv
+                    ? ` (current environment — ${authLabel})`
+                    : ` (${authLabel})`;
                 lines.push(`${marker}${envName}${suffix}`);
 
                 const profiles = envCfg.profiles || {};

@@ -119,8 +119,52 @@ export const switchEnvironmentPrompt: PromptDefinition = {
     }
 };
 
+export const authenticatePrompt: PromptDefinition = {
+    name: "authenticate",
+    title: "Authenticate NetSuite Environment",
+    description:
+        "Authenticates or verifies the NetSuite connection for the active or specified environment (launches the OAuth 2.0 browser sign-in flow or verifies M2M / TBA credentials).",
+    arguments: [
+        {
+            name: "environment",
+            description: "Optional NetSuite environment name from env.json (defaults to the active environment).",
+            required: false
+        }
+    ],
+    getMessages: async (args) => {
+        const targetEnv = typeof args?.environment === "string" ? args.environment.trim() : "";
+        if (targetEnv) {
+            return {
+                description: `Authenticate NetSuite environment '${targetEnv}'.`,
+                messages: [
+                    {
+                        role: "user",
+                        content: {
+                            type: "text",
+                            text: `Please authenticate the NetSuite environment "${targetEnv}" by calling the \`netsuite_authenticate\` tool with \`environment: "${targetEnv}"\` and report the connection status.`
+                        }
+                    }
+                ]
+            };
+        }
+        return {
+            description: "Authenticate the active NetSuite environment.",
+            messages: [
+                {
+                    role: "user",
+                    content: {
+                        type: "text",
+                        text: "Please authenticate the active NetSuite environment by calling the `netsuite_authenticate` tool and report the connection status."
+                    }
+                }
+            ]
+        };
+    }
+};
+
 export const promptsRegistry: PromptDefinition[] = [
     openSettingsPrompt,
+    authenticatePrompt,
     listEnvironmentsPrompt,
     switchEnvironmentPrompt
 ];

@@ -21,6 +21,7 @@ import { getRelatedTablesTool } from "./getRelatedTables.js";
 import { listEnvironmentsTool } from "./listEnvironments.js";
 import { switchEnvironmentTool } from "./switchEnvironment.js";
 import { openSettingsTool } from "./openSettings.js";
+import { authenticateTool } from "./authenticate.js";
 import { listSupportedLocalesTool } from "./listSupportedLocales.js";
 import { listTranslationCollectionsTool } from "./listTranslationCollections.js";
 import { viewTranslationCollectionTool } from "./viewTranslationCollection.js";
@@ -43,6 +44,7 @@ export const toolsRegistry: ToolDefinition[] = [
     listEnvironmentsTool,
     switchEnvironmentTool,
     openSettingsTool,
+    authenticateTool,
     createManageToolsetsTool(() => toolsRegistry),
     getNetsuiteFieldsTool,
     runSuiteQlTool,

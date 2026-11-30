@@ -10,6 +10,7 @@ export interface FieldSchema {
     helpText?: string;
     options?: { value: string; label: string }[];
     defaultValue?: any;
+    authTypes?: ("tba" | "oauth2_m2m" | "oauth2_auth_code")[];
 }
 
 export interface GlobalSectionSchema {
@@ -238,12 +239,25 @@ export const TOOL_CATEGORY_BY_NAME: Record<string, string> = {
 
 export const ENVIRONMENT_CREDENTIAL_FIELDS: FieldSchema[] = [
     {
+        key: "authType",
+        label: "Authentication Type",
+        type: "select",
+        required: true,
+        defaultValue: "tba",
+        options: [
+            { value: "tba", label: "OAuth 1.0a — Token-Based Authentication (TBA)" },
+            { value: "oauth2_m2m", label: "OAuth 2.0 — Machine-to-Machine (M2M / Client Credentials)" },
+            { value: "oauth2_auth_code", label: "OAuth 2.0 — Browser Sign-In (Authorization Code + PKCE)" }
+        ],
+        helpText: "Select how this environment authenticates RESTlet and REST Metadata API requests with NetSuite."
+    },
+    {
         key: "accountId",
         label: "Account ID",
         type: "text",
         required: true,
         placeholder: "e.g., 1234567 or 1234567-sb1",
-        helpText: "Your NetSuite Account ID (used for RESTlet URLs and OAuth realm)."
+        helpText: "Your NetSuite Account ID (used for RESTlet URLs, OAuth 2.0 endpoints, and OAuth 1.0a realm)."
     },
     {
         key: "sdfId",
@@ -269,37 +283,99 @@ export const ENVIRONMENT_CREDENTIAL_FIELDS: FieldSchema[] = [
         placeholder: "e.g., 1 or customdeploy_rl_mcp_services",
         helpText: "Numeric deployment ID or custom deployment ID of the deployed MCP Services RESTlet."
     },
+    // OAuth 1.0a (TBA) fields
     {
         key: "consumerKey",
-        label: "OAuth Consumer Key",
+        label: "OAuth 1.0a Consumer Key",
         type: "secret",
         required: true,
+        authTypes: ["tba"],
         placeholder: "Integration Record Consumer Key",
         helpText: "Consumer Key from your NetSuite Integration Record."
     },
     {
         key: "consumerSecret",
-        label: "OAuth Consumer Secret",
+        label: "OAuth 1.0a Consumer Secret",
         type: "secret",
         required: true,
+        authTypes: ["tba"],
         placeholder: "Integration Record Consumer Secret",
         helpText: "Consumer Secret from your NetSuite Integration Record."
     },
     {
         key: "token",
-        label: "OAuth Token ID",
+        label: "OAuth 1.0a Token ID",
         type: "secret",
         required: true,
+        authTypes: ["tba"],
         placeholder: "Access Token ID",
         helpText: "Token ID from your NetSuite Access Token."
     },
     {
         key: "tokenSecret",
-        label: "OAuth Token Secret",
+        label: "OAuth 1.0a Token Secret",
         type: "secret",
         required: true,
+        authTypes: ["tba"],
         placeholder: "Access Token Secret",
         helpText: "Token Secret from your NetSuite Access Token."
+    },
+    // OAuth 2.0 Machine-to-Machine (M2M) fields
+    {
+        key: "m2mClientId",
+        label: "OAuth 2.0 M2M Client ID (Consumer Key)",
+        type: "secret",
+        required: true,
+        authTypes: ["oauth2_m2m"],
+        placeholder: "M2M Integration Record Client ID / Consumer Key",
+        helpText: "Client ID (Consumer Key) from your NetSuite Machine-to-Machine Integration Record."
+    },
+    {
+        key: "certificateId",
+        label: "OAuth 2.0 Certificate ID",
+        type: "text",
+        required: true,
+        authTypes: ["oauth2_m2m"],
+        placeholder: "e.g., custcertificate_mcp_m2m or value from Certificate ID column",
+        helpText: "Certificate ID from NetSuite (Setup > Integration > OAuth 2.0 Client Credentials (M2M) Setup) after uploading the public certificate (.pem)."
+    },
+    {
+        key: "privateKeyPath",
+        label: "Private Key File Path (.pem)",
+        type: "text",
+        required: false,
+        authTypes: ["oauth2_m2m"],
+        placeholder: "Auto-managed in ~/.config/netsuite_mcp/keys/",
+        helpText: "Path to your private key file (.pem). Populated automatically when you click 'Generate Keypair' or 'Upload Private Key' below."
+    },
+    // OAuth 2.0 Browser (Authorization Code + PKCE) fields
+    {
+        key: "browserClientId",
+        label: "OAuth 2.0 Browser Client ID (Consumer Key)",
+        type: "secret",
+        required: true,
+        authTypes: ["oauth2_auth_code"],
+        placeholder: "Browser Auth Integration Record Client ID / Consumer Key",
+        helpText: "Client ID (Consumer Key) from your NetSuite Authorization Code Grant Integration Record."
+    },
+    {
+        key: "clientSecret",
+        label: "OAuth 2.0 Client Secret (Optional for Public PKCE Clients)",
+        type: "secret",
+        required: false,
+        authTypes: ["oauth2_auth_code"],
+        placeholder: "Leave blank if 'Public Client' is checked on the Integration Record",
+        helpText: "Only required if your NetSuite Integration Record does not have 'Public Client' checked."
+    },
+    {
+        key: "redirectUri",
+        label: "OAuth 2.0 Redirect URI",
+        type: "text",
+        required: false,
+        defaultValue: "http://127.0.0.1:45821/oauth2/callback",
+        authTypes: ["oauth2_auth_code"],
+        placeholder: "http://127.0.0.1:45821/oauth2/callback",
+        helpText: "Must match the Redirect URI configured on your NetSuite Integration Record."
     }
 ];
 
