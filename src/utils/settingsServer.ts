@@ -37,7 +37,7 @@ import {
 import { renderSettingsHtml } from "./settingsHtml.js";
 import { callNetsuiteRestletWithCredentials } from "./api.js";
 import { getLanceDbPath, getSqliteDbPath } from "./vectorDb.js";
-import { getRebuildState, startBackgroundRebuild } from "../tools/rebuildVectorDatabase.js";
+import { getRebuildState, renameRebuildState, startBackgroundRebuild } from "../tools/rebuildVectorDatabase.js";
 import { syncCustomSchemaInSqlite } from "./customSchemaSync.js";
 import {
     OAuth2EnvironmentStatus,
@@ -368,6 +368,44 @@ const validateEnvNameForFilename = (envName: string): string => {
         throw new Error("Environment name cannot contain path separators.");
     }
     return trimmed;
+};
+
+const migrateEnvironmentArtifacts = async (
+    fromName: string,
+    toName: string,
+    envConfig?: Record<string, any>
+): Promise<void> => {
+    if (!fromName || !toName || fromName === toName) return;
+
+    const oldDb = getSqliteDbPath(fromName);
+    const newDb = getSqliteDbPath(toName);
+    try {
+        await fs.access(oldDb);
+        try {
+            await fs.access(newDb);
+            // Do not overwrite if newDb already exists
+        } catch {
+            await fs.rename(oldDb, newDb);
+        }
+    } catch {
+        // oldDb doesn't exist
+    }
+
+    const oldLance = getLanceDbPath(fromName);
+    const newLance = getLanceDbPath(toName);
+    try {
+        await fs.access(oldLance);
+        try {
+            await fs.access(newLance);
+        } catch {
+            await fs.rename(oldLance, newLance);
+        }
+    } catch {
+        // oldLance doesn't exist
+    }
+
+    await renameEnvironmentOAuth2Artifacts(fromName, toName, envConfig);
+    renameRebuildState(fromName, toName);
 };
 
 const inspectSqliteDatabaseCounts = async (
@@ -1405,6 +1443,96 @@ const ensureSettingsServerRunning = async (
                 return;
             }
 
+            if (req.method === "POST" && parsedUrl.pathname === "/api/rename-environment") {
+                const rawBody = await readRequestBody(req);
+                const payload = JSON.parse(rawBody);
+                const rawFrom = typeof payload?.from === "string" ? payload.from : "";
+                const rawTo = typeof payload?.to === "string" ? payload.to : "";
+
+                let fromName: string;
+                let toName: string;
+                try {
+                    fromName = validateEnvNameForFilename(rawFrom);
+                    toName = validateEnvNameForFilename(rawTo);
+                } catch (err: any) {
+                    sendJson(res, 400, { success: false, error: err?.message || "Invalid environment name." });
+                    return;
+                }
+
+                if (fromName === toName) {
+                    sendJson(res, 400, { success: false, error: "New environment name is identical to the current name." });
+                    return;
+                }
+
+                const existingJob = getRebuildState(fromName);
+                if (existingJob && existingJob.status === "in_progress") {
+                    sendJson(res, 409, {
+                        success: false,
+                        error: `Cannot rename '${fromName}' while a vector database rebuild is in progress.`
+                    });
+                    return;
+                }
+
+                const allEnvs = await getAllEnvironmentsOrEmpty();
+                if (allEnvs[toName]) {
+                    sendJson(res, 409, {
+                        success: false,
+                        error: `An environment named '${toName}' already exists.`
+                    });
+                    return;
+                }
+
+                let targetConfig: EnvironmentConfig | undefined = allEnvs[fromName];
+                const reorderedEnvs: Record<string, EnvironmentConfig> = {};
+                let wasPersistedInEnvJson = false;
+
+                for (const [k, v] of Object.entries(allEnvs)) {
+                    if (k === fromName) {
+                        wasPersistedInEnvJson = true;
+                        reorderedEnvs[toName] = v;
+                        targetConfig = v;
+                    } else {
+                        reorderedEnvs[k] = v;
+                    }
+                }
+
+                await migrateEnvironmentArtifacts(fromName, toName, targetConfig);
+
+                if (wasPersistedInEnvJson) {
+                    await saveAllEnvironments(reorderedEnvs);
+                }
+
+                const activeState = await getActiveStateOrNull();
+                let activeEnv = activeState.environment;
+                if (activeEnv === fromName) {
+                    activeEnv = toName;
+                    await setOrClearActiveEnvironment(toName, activeState.profile);
+                }
+
+                const [configVersion, oauth2Status, dbStatus] = await Promise.all([
+                    computeConfigVersionHash(),
+                    getOAuth2EnvironmentStatus(toName, targetConfig),
+                    getEnvironmentDatabaseStatus(toName)
+                ]);
+
+                void notifySettingsClientsOfConfigChange();
+
+                sendJson(res, 200, {
+                    success: true,
+                    from: fromName,
+                    to: toName,
+                    wasPersistedInEnvJson,
+                    privateKeyPath: targetConfig?.privateKeyPath,
+                    activeEnvironment: activeEnv,
+                    activeProfile: activeState.profile,
+                    configVersion,
+                    oauth2Status,
+                    dbStatus,
+                    message: `Renamed environment '${fromName}' to '${toName}' and migrated linked schema databases, OAuth 2.0 tokens, and key files.`
+                });
+                return;
+            }
+
             if (req.method === "POST" && parsedUrl.pathname === "/api/settings") {
                 const rawBody = await readRequestBody(req);
                 const payload = JSON.parse(rawBody);
@@ -1455,38 +1583,7 @@ const ensureSettingsServerRunning = async (
                         try {
                             validateEnvNameForFilename(fromName);
                             validateEnvNameForFilename(toName);
-                            const oldDb = getSqliteDbPath(fromName);
-                            const newDb = getSqliteDbPath(toName);
-                            try {
-                                await fs.access(oldDb);
-                                try {
-                                    await fs.access(newDb);
-                                    // Do not overwrite if newDb already exists
-                                } catch {
-                                    await fs.rename(oldDb, newDb);
-                                }
-                            } catch {
-                                // oldDb doesn't exist
-                            }
-
-                            const oldLance = getLanceDbPath(fromName);
-                            const newLance = getLanceDbPath(toName);
-                            try {
-                                await fs.access(oldLance);
-                                try {
-                                    await fs.access(newLance);
-                                } catch {
-                                    await fs.rename(oldLance, newLance);
-                                }
-                            } catch {
-                                // oldLance doesn't exist
-                            }
-
-                            await renameEnvironmentOAuth2Artifacts(
-                                fromName,
-                                toName,
-                                cleanedEnvironments[toName]
-                            );
+                            await migrateEnvironmentArtifacts(fromName, toName, cleanedEnvironments[toName]);
                         } catch {
                             // Ignore rename errors for invalid names
                         }

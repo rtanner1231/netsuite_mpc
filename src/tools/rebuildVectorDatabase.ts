@@ -42,6 +42,16 @@ export function getRebuildState(environment: string): RebuildJobState | undefine
     return rebuildStates.get(environment);
 }
 
+export function renameRebuildState(fromEnv: string, toEnv: string): void {
+    if (!fromEnv || !toEnv || fromEnv === toEnv) return;
+    const existing = rebuildStates.get(fromEnv);
+    if (existing && !rebuildStates.has(toEnv)) {
+        existing.environment = toEnv;
+        rebuildStates.set(toEnv, existing);
+        rebuildStates.delete(fromEnv);
+    }
+}
+
 function stripPathsFromError(message: string, pathsToStrip: string[]): string {
     let sanitized = message;
     for (const p of pathsToStrip) {

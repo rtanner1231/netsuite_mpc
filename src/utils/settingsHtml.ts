@@ -1507,12 +1507,34 @@ export const renderSettingsHtml = (token: string): string => {
         }
 
         function addNewEnvironment() {
-            let baseName = "NewEnv";
+            let suggested = !appState.environments["SB"]
+                ? "SB"
+                : (!appState.environments["Prod"] ? "Prod" : "NewEnv");
             let counter = 1;
-            let candidate = baseName;
-            while (appState.environments[candidate]) {
+            while (appState.environments[suggested]) {
                 counter++;
-                candidate = baseName + counter;
+                suggested = "NewEnv" + counter;
+            }
+
+            const rawName = prompt(
+                "Enter a name for the new NetSuite environment (e.g., 'SB', 'Prod'):",
+                suggested
+            );
+            if (rawName === null) {
+                return;
+            }
+            const candidate = rawName.trim();
+            if (!candidate) {
+                alert("Environment name cannot be empty.");
+                return;
+            }
+            if (candidate.includes("/") || candidate.includes("\\\\") || candidate === "." || candidate === "..") {
+                alert("Environment name cannot contain slashes or relative path dots.");
+                return;
+            }
+            if (appState.environments[candidate]) {
+                alert("An environment named '" + candidate + "' already exists.");
+                return;
             }
 
             appState.environments[candidate] = {
@@ -1578,66 +1600,130 @@ export const renderSettingsHtml = (token: string): string => {
             }
         }
 
-        function renameSelectedEnvironment(newNameRaw) {
-            const newName = newNameRaw.trim();
-            if (!selectedEnvName || !newName || newName === selectedEnvName) {
+        async function promptRenameEnvironment(envName) {
+            const oldName = envName || selectedEnvName;
+            if (!oldName || !appState.environments[oldName]) {
+                return;
+            }
+
+            const cachedDbSt = envDbStatusCache[oldName];
+            if (cachedDbSt && cachedDbSt.rebuildState && cachedDbSt.rebuildState.status === "in_progress") {
+                alert("Cannot rename '" + oldName + "' while a vector database rebuild is in progress.");
+                return;
+            }
+
+            const rawName = prompt(
+                "Enter a new name for environment '" + oldName + "':\\n\\n" +
+                "(Linked schema database '" + oldName + ".db', vector index '" + oldName + ".lance', OAuth 2.0 tokens, and M2M key files will be renamed automatically.)",
+                oldName
+            );
+            if (rawName === null) {
+                return;
+            }
+
+            const newName = rawName.trim();
+            if (!newName || newName === oldName) {
                 return;
             }
             if (newName.includes("/") || newName.includes("\\\\") || newName === "." || newName === "..") {
                 alert("Environment name cannot contain slashes or relative path dots.");
-                renderEnvEditor();
                 return;
             }
             if (appState.environments[newName]) {
                 alert("An environment named '" + newName + "' already exists.");
-                renderEnvEditor();
                 return;
             }
 
-            const oldName = selectedEnvName;
-            const updatedEnvs = {};
-            Object.keys(appState.environments).forEach(k => {
-                if (k === oldName) {
-                    updatedEnvs[newName] = appState.environments[k];
-                } else {
-                    updatedEnvs[k] = appState.environments[k];
+            try {
+                const res = await fetch("/api/rename-environment?token=" + encodeURIComponent(SESSION_TOKEN), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ from: oldName, to: newName })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || ("HTTP " + res.status));
                 }
-            });
-            appState.environments = updatedEnvs;
 
-            if (selectedProfileByEnv[oldName]) {
-                selectedProfileByEnv[newName] = selectedProfileByEnv[oldName];
-                delete selectedProfileByEnv[oldName];
-            }
-            if (openCredsByEnv[oldName] !== undefined) {
-                openCredsByEnv[newName] = openCredsByEnv[oldName];
-                delete openCredsByEnv[oldName];
-            }
+                if (data.configVersion) {
+                    lastConfigVersion = data.configVersion;
+                }
 
-            const existingRename = pendingRenames.find(r => r.to === oldName);
-            if (existingRename) {
-                existingRename.to = newName;
-            } else {
-                pendingRenames.push({ from: oldName, to: newName });
-            }
+                const updatedEnvs = {};
+                Object.keys(appState.environments).forEach(k => {
+                    if (k === oldName) {
+                        updatedEnvs[newName] = appState.environments[k];
+                    } else {
+                        updatedEnvs[k] = appState.environments[k];
+                    }
+                });
+                appState.environments = updatedEnvs;
 
-            if (envDbStatusCache[oldName]) {
-                envDbStatusCache[newName] = envDbStatusCache[oldName];
+                if (data.privateKeyPath && appState.environments[newName]) {
+                    appState.environments[newName].privateKeyPath = data.privateKeyPath;
+                }
+
+                if (savedSnapshot && savedSnapshot.environments) {
+                    if (savedSnapshot.environments[oldName]) {
+                        const updatedSnapEnvs = {};
+                        Object.keys(savedSnapshot.environments).forEach(k => {
+                            if (k === oldName) {
+                                updatedSnapEnvs[newName] = savedSnapshot.environments[k];
+                                if (data.privateKeyPath) {
+                                    updatedSnapEnvs[newName].privateKeyPath = data.privateKeyPath;
+                                }
+                            } else {
+                                updatedSnapEnvs[k] = savedSnapshot.environments[k];
+                            }
+                        });
+                        savedSnapshot.environments = updatedSnapEnvs;
+                    }
+                    if (savedSnapshot.activeEnvironment === oldName) {
+                        savedSnapshot.activeEnvironment = newName;
+                    }
+                }
+
+                if (selectedProfileByEnv[oldName]) {
+                    selectedProfileByEnv[newName] = selectedProfileByEnv[oldName];
+                    delete selectedProfileByEnv[oldName];
+                }
+                if (openCredsByEnv[oldName] !== undefined) {
+                    openCredsByEnv[newName] = openCredsByEnv[oldName];
+                    delete openCredsByEnv[oldName];
+                }
+
                 delete envDbStatusCache[oldName];
-            }
-            if (appState.oauth2StatusByEnv && appState.oauth2StatusByEnv[oldName]) {
-                appState.oauth2StatusByEnv[newName] = appState.oauth2StatusByEnv[oldName];
-                delete appState.oauth2StatusByEnv[oldName];
-            }
+                if (data.dbStatus) {
+                    envDbStatusCache[newName] = data.dbStatus;
+                }
 
-            if (appState.activeEnvironment === oldName) {
-                appState.activeEnvironment = newName;
+                if (!appState.oauth2StatusByEnv) {
+                    appState.oauth2StatusByEnv = {};
+                }
+                delete appState.oauth2StatusByEnv[oldName];
+                if (data.oauth2Status) {
+                    appState.oauth2StatusByEnv[newName] = data.oauth2Status;
+                }
+
+                if (appState.activeEnvironment === oldName) {
+                    appState.activeEnvironment = newName;
+                }
+                selectedEnvName = newName;
+
+                renderEnvSidebar();
+                renderEnvEditor();
+                if (!data.dbStatus) {
+                    void refreshDbStatus(newName);
+                }
+
+                showBanner(
+                    "<strong>Renamed environment '" + escapeHtml(oldName) + "' to '" + escapeHtml(newName) + "'.</strong> " +
+                    "All linked schema databases, vector indexes, OAuth 2.0 tokens, and key files have been migrated.",
+                    "success"
+                );
+            } catch (err) {
+                showBanner("Failed to rename environment: " + escapeHtml(err.message), "error");
             }
-            selectedEnvName = newName;
-            markDirty(true);
-            renderEnvSidebar();
-            renderEnvEditor();
-            void refreshDbStatus(newName);
         }
 
         async function setAsActiveEnvironmentAndProfile(envName, profileName) {
@@ -3104,20 +3190,13 @@ export const renderSettingsHtml = (token: string): string => {
                     <div id="envCredentialsDrawer" class="env-credentials-drawer" style="display: \${isCredsOpen ? 'block' : 'none'};">
                         <div class="env-subsection-header" style="margin-top: 0;">
                             <h4 class="env-subsection-title">1. General &amp; Endpoint Settings</h4>
-                            <button class="btn btn-sm btn-danger" onclick="deleteEnvironment('\${escapeHtml(selectedEnvName)}')">Delete Environment</button>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-sm" onclick="promptRenameEnvironment('\${escapeHtml(selectedEnvName)}')">Rename Environment...</button>
+                                <button type="button" class="btn btn-sm btn-danger" onclick="deleteEnvironment('\${escapeHtml(selectedEnvName)}')">Delete Environment</button>
+                            </div>
                         </div>
 
                         <div class="form-grid">
-                            <div class="form-field">
-                                <label for="env_name_input">Environment Name <span class="req">*</span></label>
-                                <input
-                                    type="text"
-                                    id="env_name_input"
-                                    value="\${escapeHtml(selectedEnvName)}"
-                                    onchange="renameSelectedEnvironment(this.value)"
-                                />
-                                <div class="help-text">Key used in env.json, state.json, and for &lt;environment&gt;.db schema files.</div>
-                            </div>
                             \${sharedFieldsHtml}
                         </div>
 
