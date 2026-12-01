@@ -33,7 +33,7 @@ import {
 } from "./utils/settingsServer.js";
 
 const server = new Server(
-    { name: "NetSuite Schema Provider TS", version: "1.0.0" },
+    { name: "NetSuite Schema Provider TS", version: "1.1.0" },
     { capabilities: { tools: { listChanged: true }, prompts: {} } }
 );
 
