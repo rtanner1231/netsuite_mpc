@@ -24,7 +24,10 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
   // =========================================================================
   // CONSTANTS & ACTION ENUM
   // =========================================================================
+  const RESTLET_VERSION = 1;
+
   const MCP_ACTION = {
+    GET_VERSION: "GET_VERSION",
     SCRIPT_LOGS: "SCRIPT_LOGS",
     SCRIPT_LOGS_BY_ID: "SCRIPT_LOGS_BY_ID",
     RUN_SUITE_QL: "RUN_SUITE_QL",
@@ -5617,10 +5620,24 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
     }
   }
 
+  /**
+   * ACTION: GET_VERSION
+   * Returns the integer version of the deployed MCP RESTlet.
+   *
+   * @returns {{ success: true, version: number }}
+   */
+  function handleGetVersion() {
+    return {
+      success: true,
+      version: RESTLET_VERSION,
+    };
+  }
+
   // =========================================================================
   // ACTION DISPATCHER
   // =========================================================================
   const ACTIONS = {
+    [MCP_ACTION.GET_VERSION]: handleGetVersion,
     [MCP_ACTION.SCRIPT_LOGS]: handleScriptLogs,
     [MCP_ACTION.SCRIPT_LOGS_BY_ID]: handleScriptLogsById,
     [MCP_ACTION.RUN_SUITE_QL]: handleRunSuiteQL,

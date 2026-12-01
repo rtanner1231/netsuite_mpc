@@ -1218,6 +1218,53 @@ export const renderSettingsHtml = (token: string): string => {
             border: 1px solid rgba(239, 68, 68, 0.35);
             color: #fca5a5;
         }
+        .restlet-outdated-banner {
+            margin-top: 12px;
+            padding: 12px 16px;
+            border-radius: 8px;
+            background: var(--danger-bg);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #fca5a5;
+            font-size: 0.84rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .restlet-outdated-info {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            flex: 1;
+            min-width: 240px;
+        }
+        .restlet-outdated-title {
+            font-weight: 600;
+            color: #fecaca;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.88rem;
+        }
+        .restlet-outdated-desc {
+            color: #fca5a5;
+            font-size: 0.8rem;
+            line-height: 1.4;
+        }
+        .restlet-outdated-desc code {
+            background: rgba(15, 23, 42, 0.65);
+            color: #fde68a;
+            padding: 1px 5px;
+            border-radius: 4px;
+        }
+        .restlet-outdated-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+        }
         .reset-link {
             background: none;
             border: none;
@@ -1396,6 +1443,7 @@ export const renderSettingsHtml = (token: string): string => {
         let lastConfigVersion = null;
         let pendingRenames = []; // [{ from, to }]
         let envDbStatusCache = {}; // { [envName]: statusObj }
+        let envRestletVersionCache = {}; // { [envName]: { checking, checked, upToDate, outdated, deployedVersion, expectedVersion, reason, error } }
         let updatingCustomRecordsByEnv = {}; // { [envName]: boolean }
         let dbPollTimer = null;
 
@@ -1467,6 +1515,7 @@ export const renderSettingsHtml = (token: string): string => {
             markDirty(false);
             if (selectedEnvName) {
                 void refreshDbStatus(selectedEnvName);
+                void ensureRestletVersionChecked(selectedEnvName);
             }
         }
 
@@ -1665,6 +1714,7 @@ export const renderSettingsHtml = (token: string): string => {
                 markDirty(false);
                 if (selectedEnvName) {
                     void refreshDbStatus(selectedEnvName);
+                    void ensureRestletVersionChecked(selectedEnvName);
                 }
             } catch (err) {
                 showBanner("Failed to load settings: " + err.message, "error");
@@ -1700,6 +1750,7 @@ export const renderSettingsHtml = (token: string): string => {
                     renderEnvSidebar();
                     renderEnvEditor();
                     void refreshDbStatus(name);
+                    void ensureRestletVersionChecked(name);
                 };
 
                 const nameSpan = document.createElement("span");
@@ -1808,6 +1859,7 @@ export const renderSettingsHtml = (token: string): string => {
             delete appState.environments[envName];
             delete selectedProfileByEnv[envName];
             delete selectedEnvSubTabByEnv[envName];
+            delete envRestletVersionCache[envName];
             if (appState.lastProfileByEnvironment) {
                 delete appState.lastProfileByEnvironment[envName];
             }
@@ -1824,6 +1876,7 @@ export const renderSettingsHtml = (token: string): string => {
             renderEnvEditor();
             if (selectedEnvName) {
                 void refreshDbStatus(selectedEnvName);
+                void ensureRestletVersionChecked(selectedEnvName);
             }
         }
 
@@ -1933,6 +1986,10 @@ export const renderSettingsHtml = (token: string): string => {
                 delete envDbStatusCache[oldName];
                 if (data.dbStatus) {
                     envDbStatusCache[newName] = data.dbStatus;
+                }
+                if (envRestletVersionCache[oldName] !== undefined) {
+                    envRestletVersionCache[newName] = envRestletVersionCache[oldName];
+                    delete envRestletVersionCache[oldName];
                 }
 
                 if (!appState.oauth2StatusByEnv) {
@@ -2364,6 +2421,136 @@ export const renderSettingsHtml = (token: string): string => {
                 case "error": return "Failed";
                 default: return phase || "";
             }
+        }
+
+        function getRestletVersionBannerHtml(envName) {
+            if (!envName) return "";
+            const st = envRestletVersionCache[envName];
+            if (!st || !st.outdated) {
+                return "";
+            }
+            const expectedVer = st.expectedVersion || appState.expectedRestletVersion || 1;
+            const deployedLabel = st.deployedVersion !== null && st.deployedVersion !== undefined
+                ? "v" + st.deployedVersion
+                : "pre-versioned (older)";
+            const isChecking = Boolean(st.checking);
+
+            return \`
+                <div class="restlet-outdated-banner">
+                    <div class="restlet-outdated-info">
+                        <div class="restlet-outdated-title">
+                            <span>⚠️ Deployed MCP RESTlet is Out of Date</span>
+                        </div>
+                        <div class="restlet-outdated-desc">
+                            The <code>rl_mcp_services.js</code> RESTlet deployed in <strong>\${escapeHtml(envName)}</strong> is <strong>\${escapeHtml(deployedLabel)}</strong>, while this project uses <strong>v\${escapeHtml(expectedVer)}</strong>. Download the latest <code>rl_mcp_services.js</code>, upload it to your NetSuite File Cabinet, and click <strong>Check Again</strong>.
+                        </div>
+                    </div>
+                    <div class="restlet-outdated-actions">
+                        <button
+                            type="button"
+                            class="btn btn-sm"
+                            onclick="downloadCompanionFile('rl_mcp_services.js')"
+                            title="Download the latest bundled rl_mcp_services.js to upload to NetSuite"
+                        >
+                            <svg class="btn-icon-svg" viewBox="0 0 24 24">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                            <span>Download rl_mcp_services.js</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-primary"
+                            \${isChecking ? "disabled" : ""}
+                            onclick="checkEnvironmentRestletVersion('\${escapeHtml(envName)}', true)"
+                            title="Re-check the deployed RESTlet version in NetSuite"
+                        >
+                            <svg class="btn-icon-svg \${isChecking ? 'spin-svg' : ''}" viewBox="0 0 24 24">
+                                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                                <path d="M3 3v5h5"></path>
+                                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                                <path d="M16 16h5v5"></path>
+                            </svg>
+                            <span>\${isChecking ? "Checking..." : "Check Again"}</span>
+                        </button>
+                    </div>
+                </div>
+            \`;
+        }
+
+        function updateRestletVersionBanner() {
+            const container = document.getElementById("restletVersionWarningContainer");
+            if (!container || !selectedEnvName) return;
+            container.innerHTML = getRestletVersionBannerHtml(selectedEnvName);
+        }
+
+        async function checkEnvironmentRestletVersion(envName, isManualCheck = false) {
+            if (!envName || !appState.environments[envName]) return;
+            const env = appState.environments[envName];
+            if (!isEnvironmentAuthAndConfigReady(envName, env)) {
+                return;
+            }
+
+            const existing = envRestletVersionCache[envName];
+            if (existing && existing.checking) {
+                return;
+            }
+
+            envRestletVersionCache[envName] = {
+                ...(existing || {}),
+                checking: true
+            };
+            if (selectedEnvName === envName) {
+                updateRestletVersionBanner();
+            }
+
+            try {
+                const res = await fetch("/api/check-restlet-version?token=" + encodeURIComponent(SESSION_TOKEN) + "&env=" + encodeURIComponent(envName), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ environment: envName, config: env })
+                });
+                const data = await res.json();
+                envRestletVersionCache[envName] = {
+                    checking: false,
+                    checked: Boolean(data.checked),
+                    upToDate: Boolean(data.upToDate),
+                    outdated: Boolean(data.outdated),
+                    deployedVersion: data.deployedVersion ?? null,
+                    expectedVersion: data.expectedVersion || appState.expectedRestletVersion || 1,
+                    reason: data.reason,
+                    error: data.error
+                };
+
+                if (selectedEnvName === envName) {
+                    updateRestletVersionBanner();
+                    if (isManualCheck && !data.checked && data.error) {
+                        showInlineResult("testConnResult", "✗ Could not verify RESTlet version: " + data.error, "err", true);
+                    }
+                }
+            } catch (err) {
+                envRestletVersionCache[envName] = {
+                    ...(existing || {}),
+                    checking: false,
+                    checked: false
+                };
+                if (selectedEnvName === envName) {
+                    updateRestletVersionBanner();
+                    if (isManualCheck) {
+                        showInlineResult("testConnResult", "✗ Failed to check RESTlet version: " + err.message, "err", true);
+                    }
+                }
+            }
+        }
+
+        function ensureRestletVersionChecked(envName) {
+            if (!envName || !appState.environments[envName]) return;
+            const cached = envRestletVersionCache[envName];
+            if (cached && (cached.checked || cached.checking)) {
+                return;
+            }
+            void checkEnvironmentRestletVersion(envName, false);
         }
 
         function getSchemaSubTabBadgeHtml(envName) {
@@ -3499,6 +3686,8 @@ export const renderSettingsHtml = (token: string): string => {
                         \${summaryPillsHtml}
                     </div>
 
+                    <div id="restletVersionWarningContainer">\${getRestletVersionBannerHtml(selectedEnvName)}</div>
+
                     <div id="testConnResult" class="test-result"></div>
 
                     <div class="env-subtabs" role="tablist">
@@ -3754,6 +3943,9 @@ export const renderSettingsHtml = (token: string): string => {
             if (!selectedEnvName || !appState.environments[selectedEnvName]) return;
             const prevSdfEmpty = !appState.environments[selectedEnvName].sdfId || String(appState.environments[selectedEnvName].sdfId).trim() === "";
             appState.environments[selectedEnvName][key] = value;
+            if (key === "accountId" || key === "scriptId" || key === "deploymentId" || key === "authType") {
+                delete envRestletVersionCache[selectedEnvName];
+            }
             markDirty(true);
 
             if (key === "authType") {
@@ -3795,6 +3987,7 @@ export const renderSettingsHtml = (token: string): string => {
                     appState.oauth2StatusByEnv[envName] = data.status;
                     if (selectedEnvName === envName) {
                         renderEnvEditor();
+                        void ensureRestletVersionChecked(envName);
                     }
                 }
             } catch {
@@ -3979,6 +4172,7 @@ export const renderSettingsHtml = (token: string): string => {
                                 appState.oauth2StatusByEnv[envName] = stData.status;
                                 if (selectedEnvName === envName) {
                                     renderEnvEditor();
+                                    void ensureRestletVersionChecked(envName);
                                 }
                                 showBanner(
                                     "<strong>OAuth 2.0 Authorization Complete!</strong> Environment '" + escapeHtml(envName) + "' is now connected to NetSuite.",
@@ -4039,6 +4233,21 @@ export const renderSettingsHtml = (token: string): string => {
                     body: JSON.stringify({ environment: envName, config: env })
                 });
                 const data = await res.json();
+                if (data.restletVersion) {
+                    envRestletVersionCache[envName] = {
+                        checking: false,
+                        checked: Boolean(data.restletVersion.checked),
+                        upToDate: Boolean(data.restletVersion.upToDate),
+                        outdated: Boolean(data.restletVersion.outdated),
+                        deployedVersion: data.restletVersion.deployedVersion ?? null,
+                        expectedVersion: data.restletVersion.expectedVersion || appState.expectedRestletVersion || 1,
+                        reason: data.restletVersion.reason,
+                        error: data.restletVersion.error
+                    };
+                    if (selectedEnvName === envName) {
+                        updateRestletVersionBanner();
+                    }
+                }
                 if (data.status) {
                     if (!appState.oauth2StatusByEnv) appState.oauth2StatusByEnv = {};
                     appState.oauth2StatusByEnv[envName] = data.status;
@@ -4297,6 +4506,7 @@ export const renderSettingsHtml = (token: string): string => {
                 renderEnvEditor();
                 if (selectedEnvName) {
                     void refreshDbStatus(selectedEnvName);
+                    void ensureRestletVersionChecked(selectedEnvName);
                 }
                 showBanner(
                     "<strong>Settings saved to " + escapeHtml(appState.configDir) + "!</strong> " +

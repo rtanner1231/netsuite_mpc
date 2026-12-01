@@ -85,6 +85,97 @@ const ALLOWED_COMPANION_FILES: Record<string, { fileName: string; contentType: s
         contentType: "text/html; charset=utf-8"
     }
 };
+const DEFAULT_EXPECTED_RESTLET_VERSION = 1;
+
+export const getExpectedRestletVersion = async (): Promise<number> => {
+    try {
+        const restletPath = path.join(COMPANION_SCRIPTS_DIR, "rl_mcp_services.js");
+        const content = await fs.readFile(restletPath, "utf-8");
+        const match = content.match(/\bconst\s+RESTLET_VERSION\s*=\s*(\d+)\s*;/);
+        if (match && match[1]) {
+            const parsed = parseInt(match[1], 10);
+            if (Number.isInteger(parsed) && parsed > 0) {
+                return parsed;
+            }
+        }
+    } catch {
+        // Fallback to default constant if file cannot be read
+    }
+    return DEFAULT_EXPECTED_RESTLET_VERSION;
+};
+
+export interface RestletVersionCheckResult {
+    checked: boolean;
+    upToDate: boolean;
+    outdated: boolean;
+    deployedVersion: number | null;
+    expectedVersion: number;
+    reason?: "unsupported_action" | "version_mismatch" | "restlet_error" | "connection_error";
+    error?: string;
+}
+
+const checkDeployedRestletVersion = async (
+    envName: string,
+    cfg: Record<string, any>
+): Promise<RestletVersionCheckResult> => {
+    const expectedVersion = await getExpectedRestletVersion();
+    try {
+        const response = await callNetsuiteRestletWithCredentials(
+            cfg,
+            { action: "GET_VERSION" },
+            envName
+        );
+
+        if (response && response.success === true && typeof response.version === "number") {
+            const deployedVersion = response.version;
+            const matches = deployedVersion === expectedVersion;
+            return {
+                checked: true,
+                upToDate: matches,
+                outdated: !matches,
+                deployedVersion,
+                expectedVersion,
+                ...(!matches ? { reason: "version_mismatch" as const } : {})
+            };
+        }
+
+        const errMsg =
+            typeof response?.errorMessage === "string"
+                ? response.errorMessage
+                : JSON.stringify(response);
+
+        if (/invalid action\s+get_version/i.test(errMsg)) {
+            return {
+                checked: true,
+                upToDate: false,
+                outdated: true,
+                deployedVersion: null,
+                expectedVersion,
+                reason: "unsupported_action"
+            };
+        }
+
+        return {
+            checked: false,
+            upToDate: false,
+            outdated: false,
+            deployedVersion: null,
+            expectedVersion,
+            reason: "restlet_error",
+            error: errMsg
+        };
+    } catch (err: any) {
+        return {
+            checked: false,
+            upToDate: false,
+            outdated: false,
+            deployedVersion: null,
+            expectedVersion,
+            reason: "connection_error",
+            error: err?.message || String(err)
+        };
+    }
+};
 
 export const computeConfigVersionHash = async (): Promise<string> => {
     const readSafe = async (filePath: string): Promise<string> => {
@@ -921,11 +1012,12 @@ const ensureSettingsServerRunning = async (
             }
 
             if (req.method === "GET" && parsedUrl.pathname === "/api/settings") {
-                const [activeState, environments, appConfig, configVersion] = await Promise.all([
+                const [activeState, environments, appConfig, configVersion, expectedRestletVersion] = await Promise.all([
                     getActiveStateOrNull().catch(() => ({ environment: null, profile: DEFAULT_PROFILE_NAME, lastProfileByEnvironment: {} })),
                     getAllEnvironmentsOrEmpty().catch(() => ({})),
                     getAppConfigOrEmpty().catch(() => ({})),
-                    computeConfigVersionHash()
+                    computeConfigVersionHash(),
+                    getExpectedRestletVersion()
                 ]);
 
                 const oauth2StatusByEnv: Record<string, OAuth2EnvironmentStatus> = {};
@@ -948,6 +1040,7 @@ const ensureSettingsServerRunning = async (
                 sendJson(res, 200, {
                     configDir: MCP_DIR,
                     configVersion,
+                    expectedRestletVersion,
                     activeEnvironment: activeState.environment,
                     activeProfile: activeState.profile,
                     lastProfileByEnvironment: activeState.lastProfileByEnvironment,
@@ -1745,6 +1838,57 @@ const ensureSettingsServerRunning = async (
                 return;
             }
 
+            if (req.method === "POST" && parsedUrl.pathname === "/api/check-restlet-version") {
+                const rawBody = await readRequestBody(req);
+                const payload = rawBody && rawBody.trim() !== "" ? JSON.parse(rawBody) : {};
+                const envName =
+                    typeof payload?.environment === "string" && payload.environment.trim() !== ""
+                        ? payload.environment.trim()
+                        : parsedUrl.searchParams.get("env") || "default";
+
+                let cfg = payload?.config;
+                if (!cfg || typeof cfg !== "object") {
+                    const allEnvs = await getAllEnvironmentsOrEmpty();
+                    cfg = allEnvs[envName];
+                }
+
+                const expectedVersion = await getExpectedRestletVersion();
+                if (!cfg || typeof cfg !== "object") {
+                    sendJson(res, 200, {
+                        success: false,
+                        checked: false,
+                        upToDate: false,
+                        outdated: false,
+                        deployedVersion: null,
+                        expectedVersion,
+                        error: "Missing environment configuration."
+                    });
+                    return;
+                }
+
+                const validation = await validateEnvironmentCredentials(envName, cfg);
+                if (!validation.valid) {
+                    sendJson(res, 200, {
+                        success: false,
+                        checked: false,
+                        upToDate: false,
+                        outdated: false,
+                        deployedVersion: null,
+                        expectedVersion,
+                        error: validation.errorMessage || "Missing required credentials."
+                    });
+                    return;
+                }
+
+                const versionResult = await checkDeployedRestletVersion(envName, cfg);
+                sendJson(res, 200, {
+                    success: true,
+                    environment: envName,
+                    ...versionResult
+                });
+                return;
+            }
+
             if (req.method === "POST" && parsedUrl.pathname === "/api/test-connection") {
                 const rawBody = await readRequestBody(req);
                 const payload = JSON.parse(rawBody);
@@ -1769,19 +1913,23 @@ const ensureSettingsServerRunning = async (
 
                 try {
                     const start = Date.now();
-                    const response = await callNetsuiteRestletWithCredentials(
-                        cfg,
-                        {
-                            action: "RUN_SUITE_QL",
-                            query: "SELECT 1 AS ping"
-                        },
-                        envName
-                    );
+                    const [response, restletVersion] = await Promise.all([
+                        callNetsuiteRestletWithCredentials(
+                            cfg,
+                            {
+                                action: "RUN_SUITE_QL",
+                                query: "SELECT 1 AS ping"
+                            },
+                            envName
+                        ),
+                        checkDeployedRestletVersion(envName, cfg)
+                    ]);
                     const elapsed = Date.now() - start;
 
                     if (response && response.success === false) {
                         sendJson(res, 200, {
                             success: false,
+                            restletVersion,
                             error: `RESTlet responded with an error: ${response.errorMessage || JSON.stringify(response)}`
                         });
                         return;
@@ -1798,6 +1946,7 @@ const ensureSettingsServerRunning = async (
                     sendJson(res, 200, {
                         success: true,
                         status,
+                        restletVersion,
                         message: `Successfully connected to NetSuite account '${cfg.accountId}' via ${authTypeLabel} and verified MCP RESTlet (${elapsed}ms).`
                     });
                 } catch (connErr: any) {
