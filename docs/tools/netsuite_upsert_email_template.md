@@ -15,11 +15,13 @@ NetSuite Email Templates support two mutually exclusive body storage modes:
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `scriptId` | `string` | **Yes** | Script ID of the Email Template (auto-prepended with `'custemailtmpl_'` if omitted; max 99 characters). |
+| `scriptId` | `string` | **Yes** | Script ID of the Email Template (case-insensitive; auto-prepended with `'custemailtmpl_'` if omitted; max 99 characters). |
 | `name` | `string` | Conditional | Display name of the Email Template (`<name>`, max 60 characters). Required when creating a new template; optional on update. |
 | `subject` | `string` | No | Email subject line (`<subject>`, max 199 characters). Supports FreeMarker expressions (e.g., `'Order ${transaction.tranid} Confirmation'`). |
-| `htmlContent` | `string` | Conditional* | Inline HTML / FreeMarker body written to `<scriptId>.template.html` (`<usesmedia>F</usesmedia>`). Mutually exclusive with `mediaItemPath`. |
-| `mediaItemPath` | `string` | Conditional* | File Cabinet path ending in `.html`, `.htm`, `.ftl`, or `.txt` (e.g., `'/Templates/E-mail Templates/welcome.html'`), setting `<usesmedia>T</usesmedia>` and `<mediaitem>[...]</mediaitem>`. Mutually exclusive with `htmlContent`. |
+| `htmlContent` | `string` | Conditional* | Inline HTML / FreeMarker body written to `<scriptId>.template.html` (`<usesmedia>F</usesmedia>`). Mutually exclusive with `htmlContentFilePath` and `mediaItemPath`. |
+| `htmlContentFilePath` | `string` | Conditional* | Local file path on disk containing the HTML / FreeMarker body (e.g., `templateFilePath` `/tmp/netsuite-mcp-previews/<scriptId>.template.html`). Mutually exclusive with `htmlContent` and `mediaItemPath`. |
+| `patches` | `Array<{ oldText: string, newText: string, replaceAll?: boolean }>` | No | Targeted search-and-replace patches applied sequentially against the existing inline HTML template downloaded from NetSuite (or against `htmlContentFilePath` / `htmlContent`). Normalizes CRLF/LF line endings automatically. |
+| `mediaItemPath` | `string` | Conditional* | File Cabinet path ending in `.html`, `.htm`, `.ftl`, or `.txt` (e.g., `'/Templates/E-mail Templates/welcome.html'`), setting `<usesmedia>T</usesmedia>` and `<mediaitem>[...]</mediaitem>`. Mutually exclusive with `htmlContent`, `htmlContentFilePath`, and `patches`. |
 | `recordtype` | `"CUSTOM"` \| `"ENTITY"` \| `"EVENT"` \| `"PROJECT"` \| `"TRANSACTION"` | No | Target record category (`<recordtype>`). |
 | `addunsubscribelink` | `boolean` | No | Whether to append an unsubscribe link (`<addunsubscribelink>`, defaults to `true` on creation; set to `false` for transactional emails). |
 | `addcompanyaddress` | `boolean` | No | Whether to append the company address (`<addcompanyaddress>`, defaults to `true` on creation). |

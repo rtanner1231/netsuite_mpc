@@ -60,6 +60,43 @@ export const toNetsuiteLocale = (rawLocale: string): string => {
 };
 
 /**
+ * Normalizes and validates a Translation Collection script ID.
+ * Case-insensitive: trims, strips `.xml` suffix, lowercases, and auto-prepends `custcollection_` if omitted.
+ */
+export const normalizeTranslationCollectionScriptId = (rawScriptId: string): string => {
+    let id = (rawScriptId || "").trim();
+    if (!id) {
+        throw new Error("'scriptId' is required.");
+    }
+
+    if (id.toLowerCase().endsWith(".xml")) {
+        id = id.slice(0, -".xml".length);
+    }
+
+    const bracketMatch = id.match(/^\[scriptid=([^\]]+)\]$/i);
+    if (bracketMatch && bracketMatch[1]) {
+        id = bracketMatch[1].trim();
+    }
+
+    id = id.trim().toLowerCase();
+    if (!id) {
+        throw new Error("'scriptId' cannot be empty.");
+    }
+
+    if (!id.startsWith("custcollection_")) {
+        id = `custcollection_${id.replace(/^_+/, "")}`;
+    }
+
+    if (!/^custcollection_[a-z0-9_]+$/.test(id)) {
+        throw new Error(
+            `Invalid Translation Collection scriptId '${id}'. Only lowercase letters, digits, and underscores are allowed after 'custcollection_'.`
+        );
+    }
+
+    return id;
+};
+
+/**
  * Runs `suitecloud object:list --type translationcollection` inside a temporary SDF project
  * and parses the returned script IDs.
  */

@@ -8,14 +8,19 @@
 
 ### What It Returns
 - **Parsed Metadata:** `scriptId`, `name`, `subject` (including any FreeMarker expressions like `Order ${transaction.tranid}`), `description`, `recordtype` (`'TRANSACTION'`, `'ENTITY'`, `'CUSTOM'`, `'EVENT'`, `'PROJECT'`), `usesmedia` (`boolean`), `mediaitem` (when `usesmedia: true`, e.g., `'[/Templates/E-mail Templates/welcome.html]'`), `addunsubscribelink` (`boolean`), `addcompanyaddress` (`boolean`), `isprivate` (`boolean`), `isinactive` (`boolean`), and `version`.
-- **Inline HTML / FreeMarker Body (`htmlContent`):** The contents of `<scriptId>.template.html` when `usesmedia` is `false`.
-- **Raw SDF XML (`rawXml`):** The raw `<emailtemplate>` XML string.
+- **Clean Local Template File (`templateFilePath` / `previewFilePath`):** When `usesmedia` is `false`, saves an unescaped copy of `<scriptId>.template.html` to `<os.tmpdir()>/netsuite-mcp-previews/<scriptId>.template.html` alongside `totalLines`, `totalChars`, `startLine`, `endLine`, and `truncated` metadata.
+- **Paginated Inline HTML / FreeMarker Body (`htmlContent`):** The contents of `<scriptId>.template.html` when `usesmedia` is `false`, paginated by `startLine`, `endLine`, and `maxChars` (default `40,000` chars).
+- **Optional Raw SDF XML (`rawXml`):** The raw `<emailtemplate>` XML string when `includeRawXml: true`.
 
 ### Input Parameters
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `scriptId` | `string` | **Yes** | Script ID of the Email Template (e.g., `'custemailtmpl_order_confirm'`). Automatically prepends `'custemailtmpl_'` if omitted. |
+| `scriptId` | `string` | **Yes** | Script ID of the Email Template (e.g., `'custemailtmpl_order_confirm'`). Case-insensitive; automatically prepends `'custemailtmpl_'` if omitted. |
+| `startLine` | `number` | No | 1-based starting line number of `htmlContent` to return inline (when `usesmedia` is `false`). |
+| `endLine` | `number` | No | 1-based ending line number (inclusive) of `htmlContent` to return inline. |
+| `maxChars` | `number` | No | Maximum number of characters of `htmlContent` to return inline (defaults to `40000`). |
+| `includeRawXml` | `boolean` | No | If `true`, includes the raw `<emailtemplate>` SDF XML definition (`rawXml`). Defaults to `false`. |
 
 ---
 

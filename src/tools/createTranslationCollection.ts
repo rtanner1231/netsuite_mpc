@@ -6,6 +6,7 @@ import { withTempSdfProject } from "../utils/tempSdfProject.js";
 import { getSaveToProjectSchemaProperty } from "../utils/objects.js";
 import {
     deployTranslationCollectionFromTempProject,
+    normalizeTranslationCollectionScriptId,
     ParsedTranslationCollection,
     toSdfLocale,
     TranslationStringDefinition
@@ -89,20 +90,18 @@ export const createTranslationCollectionTool: ToolDefinition = {
     execute: async (args: CreateTranslationCollectionArgs, server: Server) => {
         try {
             const rawScriptId = (args?.scriptId || "").trim();
-            if (!rawScriptId.toLowerCase().startsWith("custcollection_")) {
+            if (!rawScriptId) {
                 return {
                     content: [
                         {
                             type: "text",
-                            text: "Error: 'scriptId' must start with 'custcollection_'."
+                            text: "Error: 'scriptId' is required."
                         }
                     ]
                 };
             }
 
-            const scriptId = rawScriptId.toLowerCase().endsWith(".xml")
-                ? rawScriptId.slice(0, -4)
-                : rawScriptId;
+            const scriptId = normalizeTranslationCollectionScriptId(rawScriptId);
 
             const defaultLanguage = toSdfLocale(args.defaultLanguage || "en-US");
 

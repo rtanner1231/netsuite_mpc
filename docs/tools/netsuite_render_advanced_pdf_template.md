@@ -9,26 +9,30 @@
 ### Flexible Data Source Binding
 You can bind any combination of:
 - **A NetSuite Record (`recordType` + optional `recordId`):** Bound to the FreeMarker `${record}` variable (`renderer.addRecord({ templateName: "record", record })`). If you pass `recordType` (e.g., `'invoice'`, `'salesorder'`, `'customrecord_...'`) and omit `recordId`, the tool **automatically samples the most recently created record** of that type!
+- **Automatic `${subsidiary}` & `${companyInformation}` Binding:** Whenever a record with a `subsidiary` field is loaded (in OneWorld accounts), the RESTlet automatically loads and binds `${subsidiary}` (`record.Type.SUBSIDIARY`) as well as `${companyInformation}` (`N/config.Type.COMPANY_INFORMATION`) to mirror NetSuite's native transaction print engine.
 - **A Saved Search (`searchId`):** Executes the saved search and binds its results to the FreeMarker `${results}` variable (`renderer.addSearchResults({ templateName: "results", searchResult })`).
 - **Custom JSON Data (`customData`):** Binds arbitrary key-value JSON objects (`{ "myAlias": { ... } }`) via `renderer.addCustomDataSource`.
 
-### Visual PDF Preview & Automatic BFO Failure Diagnostics
+### Visual PDF Preview, Cross-Environment Image Recovery & BFO Failure Diagnostics
 - **On Success:** Saves the rendered PDF to a local auto-cleaned preview directory (`previewFilePath`, e.g., `/tmp/netsuite-mcp-previews/custtmpl_invoice.pdf`) and returns an embedded MCP resource (`type: "resource"`, `mimeType: "application/pdf"`, base64 `blob`) so multimodal AI assistants and users can visually inspect the rendered PDF.
-- **On BFO Rendering Failure:** If FreeMarker evaluates cleanly but NetSuite's BFO PDF engine fails on malformed XML (such as an unclosed tag or unescaped `&`), the RESTlet **automatically captures and returns `evaluatedXml` (`renderer.renderAsString()`)** in the error response so you can immediately see the exact post-FreeMarker XML that caused BFO to fail!
+- **Automatic Sandbox `<@filecabinet>` Image URL Recovery:** If a template in Sandbox contains hardcoded Production `<@filecabinet nstype="image" src="http(s)://<prod>.app.netsuite.com/core/media/media.nl?..." />` URLs that cause `N/render` to throw `SSS_INVALID_URL` or `UNEXPECTED_ERROR`, the RESTlet automatically normalizes the URL to the active account (or falls back to `<img src="..." />`) and surfaces a `warnings` note.
+- **On FreeMarker or BFO Rendering Failure:** Always evaluates `renderer.renderAsString()` before `renderer.renderAsPdf()` so the response distinguishes `failureStage: "freemarker_evaluation"` vs `"bfo_pdf_conversion"`, returns `errorDetails` (`name`, `message`, `stack`), and saves the post-FreeMarker BFO XML to `evaluatedXmlFilePath` alongside `evaluatedXml`!
 
 ### Input Parameters
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `scriptId` | `string` | No* | Script ID of a deployed Advanced PDF Template (e.g., `'custtmpl_custom_invoice'`; auto-prepended with `'custtmpl_'` if omitted). |
+| `scriptId` | `string` | No* | Script ID of a deployed Advanced PDF Template (e.g., `'custtmpl_custom_invoice'`; case-insensitive; auto-prepended with `'custtmpl_'` if omitted). |
 | `pdfContent` | `string` | No* | Raw BFO XML + FreeMarker string (`<?xml version="1.0"?><!DOCTYPE pdf ...><pdf>...</pdf>`). When provided, renders this inline template content directly without deploying via SDF first. |
-| `recordType` | `string` | No | NetSuite record type to load and bind to `${record}` (e.g., `'invoice'`, `'salesorder'`, `'vendorbill'`, `'itemfulfillment'`, or `'customrecord_foo'`). |
+| `pdfContentFilePath` | `string` | No* | Local file path on disk containing the BFO XML + FreeMarker source (e.g., `/tmp/netsuite-mcp-previews/<scriptId>.template.xml`). Ideal for previewing large templates without passing the full XML string inline. |
+| `patches` | `Array<{ oldText: string, newText: string, replaceAll?: boolean }>` | No | Search-and-replace edits applied in memory before rendering (against `pdfContentFilePath`, `scriptId`, or `pdfContent`) to live-preview targeted changes without deploying first. |
+| `recordType` | `string` | No | NetSuite record type to load and bind to `${record}` (e.g., `'invoice'`, `'salesorder'`, `'vendorbill'`, `'itemfulfillment'`, or `'customrecord_foo'`). Also auto-binds `${subsidiary}` and `${companyInformation}`. |
 | `recordId` | `number` \| `string` | No | Internal ID of the record to bind when `recordType` is specified. If omitted when `recordType` is provided, automatically samples the most recent record of `recordType`. |
 | `searchId` | `string` | No | Saved Search ID (e.g., `'customsearch_my_search'`) to execute and bind to `${results}`. |
 | `customData` | `Record<string, object>` | No | Map of custom FreeMarker data source aliases to JSON objects bound via `renderer.addCustomDataSource({ alias, format: render.DataSource.OBJECT, data })`. |
-| `returnEvaluatedXml` | `boolean` | No | If `true`, also returns the intermediate BFO XML string after FreeMarker evaluation (`evaluatedXml`) on success. (Always included automatically when BFO rendering fails). Defaults to `false`. |
+| `returnEvaluatedXml` | `boolean` | No | If `true`, also returns the intermediate BFO XML string after FreeMarker evaluation (`evaluatedXml` and `evaluatedXmlFilePath`) on success. (Always included automatically when BFO rendering fails). Defaults to `false`. |
 
-*\*Either `scriptId` or `pdfContent` must be provided.*
+*\*At least one of `scriptId`, `pdfContent`, or `pdfContentFilePath` must be provided.*
 
 ---
 

@@ -1,8 +1,17 @@
+import fs from "fs/promises";
+import path from "path";
 import { pathToFileURL } from "url";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { ToolDefinition } from "../types/index.js";
 import { callNetsuiteRestlet } from "../utils/api.js";
+import { getProjectRoot } from "../utils/mcp.js";
+import { getProjectConfig } from "../utils/project.js";
 import {
+    ensureManagedPreviewDir,
+    FreemarkerDiagnostic,
     normalizeEmailTemplateScriptId,
+    readEmailTemplateFromSdf,
+    validateFreemarkerSyntax,
     writeManagedTemplatePreviewFile
 } from "../utils/templates.js";
 
@@ -83,7 +92,7 @@ export const renderEmailTemplateTool: ToolDefinition = {
         },
         required: ["scriptId"]
     },
-    execute: async (args: RenderEmailTemplateArgs) => {
+    execute: async (args: RenderEmailTemplateArgs, server: Server) => {
         try {
             const rawScriptId = (args?.scriptId || "").trim();
             if (!rawScriptId) {
@@ -127,13 +136,61 @@ export const renderEmailTemplateTool: ToolDefinition = {
             });
 
             if (!response || !response.success) {
+                let freemarkerDiagnostics: FreemarkerDiagnostic[] = [];
+                try {
+                    const previewDir = await ensureManagedPreviewDir();
+                    const cachedTemplatePath = path.join(
+                        previewDir,
+                        `${scriptId}.template.html`
+                    );
+                    let sourceToAnalyze = "";
+                    try {
+                        await fs.access(cachedTemplatePath);
+                        sourceToAnalyze = await fs.readFile(cachedTemplatePath, "utf-8");
+                    } catch {
+                        const projectRoot = await getProjectRoot(server);
+                        const projectConfig = await getProjectConfig(projectRoot);
+                        const downloaded = await readEmailTemplateFromSdf(
+                            projectRoot,
+                            scriptId,
+                            projectConfig
+                        );
+                        sourceToAnalyze = downloaded.htmlContent ?? "";
+                        if (sourceToAnalyze) {
+                            await writeManagedTemplatePreviewFile(
+                                `${scriptId}.template.html`,
+                                sourceToAnalyze
+                            );
+                        }
+                    }
+                    if (sourceToAnalyze) {
+                        freemarkerDiagnostics = validateFreemarkerSyntax(sourceToAnalyze);
+                    }
+                } catch {
+                    // Ignore SDF fallback failure during error enrichment
+                }
+
+                const baseErrorMessage =
+                    response?.errorMessage ||
+                    "NetSuite RESTlet RENDER_EMAIL_TEMPLATE failed.";
+                const enrichedErrorMessage =
+                    freemarkerDiagnostics.length > 0
+                        ? `${baseErrorMessage} — Detected FreeMarker syntax issue: ${freemarkerDiagnostics[0].message}`
+                        : baseErrorMessage;
+
+                const errorPayload: Record<string, any> = {
+                    success: false,
+                    errorMessage: enrichedErrorMessage,
+                    ...(freemarkerDiagnostics.length > 0
+                        ? { freemarkerDiagnostics }
+                        : {}),
+                    ...(response?.errorDetails ? { errorDetails: response.errorDetails } : {})
+                };
                 return {
                     content: [
                         {
                             type: "text",
-                            text:
-                                response?.errorMessage ||
-                                "NetSuite RESTlet RENDER_EMAIL_TEMPLATE failed."
+                            text: JSON.stringify(errorPayload, null, 2)
                         }
                     ],
                     isError: true

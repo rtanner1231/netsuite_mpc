@@ -8,14 +8,19 @@
 
 ### What It Returns
 - **Parsed Header Properties:** `scriptId`, `standard` (e.g., `'STDTMPLCUSTINVC'` or `'STDTMPLEMPTY'`), `title`, `description`, `trantype` (e.g., `'CUSTINVC'`, `'SALESORD'`), `printtype` (`'TRANSACTION'`, `'CUSTOMRECORD'`, `'CUSTOMTRANSACTION'`, `'SEARCH'`, etc.), `recordtype`, `customtransaction`, `savedsearch`, `preferred` (`boolean`), `displaysourcecode` (`boolean`), `isinactive` (`boolean`), and `version`.
-- **Full BFO XML / FreeMarker Source (`pdfContent`):** The complete contents of `<scriptId>.template.xml` (`<?xml version="1.0"?><!DOCTYPE pdf ...><pdf>...</pdf>`).
-- **Raw SDF XML (`rawXml`):** The raw `<advancedpdftemplate>` XML definition.
+- **Clean Local Template File (`templateFilePath` / `previewFilePath`):** Always saves an unescaped copy of `<scriptId>.template.xml` to `<os.tmpdir()>/netsuite-mcp-previews/<scriptId>.template.xml` alongside `totalLines`, `totalChars`, `startLine`, `endLine`, and `truncated` metadata so even 5,000+ line templates can be inspected/searched with standard file tools or modified via `patches` / `pdfContentFilePath`.
+- **Paginated BFO XML / FreeMarker Source (`pdfContent`):** The contents of `<scriptId>.template.xml` (`<?xml version="1.0"?><!DOCTYPE pdf ...><pdf>...</pdf>`), paginated by `startLine`, `endLine`, and `maxChars` (default `40,000` chars).
+- **Optional Raw SDF XML (`rawXml`):** The raw `<advancedpdftemplate>` XML definition when `includeRawXml: true`.
 
 ### Input Parameters
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `scriptId` | `string` | **Yes** | Script ID of the Advanced PDF Template (e.g., `'custtmpl_custom_invoice'`). Automatically prepends `'custtmpl_'` if omitted. |
+| `scriptId` | `string` | **Yes** | Script ID of the Advanced PDF Template (e.g., `'custtmpl_custom_invoice'`). Case-insensitive; automatically prepends `'custtmpl_'` if omitted. |
+| `startLine` | `number` | No | 1-based starting line number of `pdfContent` to return inline. Omit to start from line 1. |
+| `endLine` | `number` | No | 1-based ending line number (inclusive) of `pdfContent` to return inline. |
+| `maxChars` | `number` | No | Maximum number of characters of `pdfContent` to return inline (defaults to `40000`). The full unescaped template is always written to `templateFilePath`. |
+| `includeRawXml` | `boolean` | No | If `true`, includes the raw `<advancedpdftemplate>` SDF XML definition (`rawXml`). Defaults to `false`. |
 
 ---
 

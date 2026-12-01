@@ -10,6 +10,7 @@ import {
 } from "../utils/objects.js";
 import {
     deployTranslationCollectionFromTempProject,
+    normalizeTranslationCollectionScriptId,
     parseTranslationCollectionXml,
     toSdfLocale
 } from "../utils/translations.js";
@@ -99,9 +100,7 @@ export const updateTranslationCollectionTool: ToolDefinition = {
                 };
             }
 
-            const scriptId = rawScriptId.toLowerCase().endsWith(".xml")
-                ? rawScriptId.slice(0, -4)
-                : rawScriptId;
+            const scriptId = normalizeTranslationCollectionScriptId(rawScriptId);
 
             const projectRoot = await getProjectRoot(server);
             const projectConfig = await getProjectConfig(projectRoot);

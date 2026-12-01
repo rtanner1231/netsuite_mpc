@@ -421,6 +421,8 @@ export const deploySdfObject = async (
 
 /**
  * Downloads the latest XML representation of an object via SDF inside a temporary SDF project.
+ * Automatically normalizes `scriptId` to lowercase and retries once if the first SuiteCloud CLI
+ * invocation fails or does not produce the expected XML file.
  * @returns The file path of the downloaded object inside `<tempProject.objectsDir>`.
  */
 export const downloadSdfObjectInTempProject = async (
@@ -428,10 +430,48 @@ export const downloadSdfObjectInTempProject = async (
     scriptId: string,
     type = "ALL"
 ): Promise<string> => {
-    const command = `suitecloud object:import --type ${type} --scriptid ${scriptId} --destinationfolder /Objects`;
-    await execAsync(command, { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER });
+    const normalizedId = scriptId.trim().toLowerCase();
+    const command = `suitecloud object:import --type ${type} --scriptid ${normalizedId} --destinationfolder /Objects`;
+    const targetPath = tempProject.getLocalObjectPath(normalizedId);
+    let lastError: any = null;
+    let lastOutput = "";
 
-    return tempProject.getLocalObjectPath(scriptId);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+            const { stdout, stderr } = await execAsync(command, {
+                cwd: tempProject.tempDir,
+                maxBuffer: EXEC_MAX_BUFFER
+            });
+            lastOutput = [stdout, stderr].filter(Boolean).join("\n").trim();
+        } catch (err: any) {
+            lastError = err;
+            lastOutput = [err?.stdout, err?.stderr, err?.message]
+                .filter(Boolean)
+                .join("\n")
+                .trim();
+        }
+
+        if (await fileExists(targetPath)) {
+            return targetPath;
+        }
+
+        if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 900));
+        }
+    }
+
+    if (lastError) {
+        if (lastOutput && !String(lastError.message || "").includes(lastOutput)) {
+            lastError.message = `${lastError.message}\nSuiteCloud CLI output: ${lastOutput}`;
+        }
+        throw lastError;
+    }
+
+    throw new Error(
+        `SDF object '${normalizedId}' (type: '${type}') was not found in the active NetSuite environment (or could not be imported via SDF).${
+            lastOutput ? `\nSuiteCloud CLI output: ${lastOutput}` : ""
+        }`
+    );
 };
 
 /**

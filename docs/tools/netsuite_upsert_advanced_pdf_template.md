@@ -14,9 +14,11 @@
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `scriptId` | `string` | **Yes** | Script ID of the Advanced PDF Template (auto-prepended with `'custtmpl_'` if omitted; max 98 characters). |
+| `scriptId` | `string` | **Yes** | Script ID of the Advanced PDF Template (case-insensitive; auto-prepended with `'custtmpl_'` if omitted; max 98 characters). |
 | `title` | `string` | Conditional | Display title of the template (`<title>`, max 297 characters). Required when creating a new template; optional on update. |
-| `pdfContent` | `string` | Conditional | Complete BFO XML + FreeMarker source written to `<scriptId>.template.xml`. Must contain a root `<pdf>...</pdf>` element. Required when creating a new template; optional on update. |
+| `pdfContent` | `string` | Conditional | Complete BFO XML + FreeMarker source written to `<scriptId>.template.xml`. Must contain a root `<pdf>...</pdf>` element. Required when creating a new template (unless `pdfContentFilePath` is provided); optional on update. |
+| `pdfContentFilePath` | `string` | No | Local file path on disk containing the BFO XML + FreeMarker source (e.g., `templateFilePath` `/tmp/netsuite-mcp-previews/<scriptId>.template.xml`). Mutually exclusive with `pdfContent`. |
+| `patches` | `Array<{ oldText: string, newText: string, replaceAll?: boolean }>` | No | Targeted search-and-replace patches applied sequentially against the existing template downloaded from NetSuite (or against `pdfContentFilePath` / `pdfContent`). Normalizes CRLF/LF line endings automatically and avoids LLM output token limits on large templates. |
 | `standard` | `string` | No | Standard template base ID (`@standard`, e.g., `'STDTMPLCUSTINVC'`, `'STDTMPLSALESORD'`, `'STDTMPLEMPTY'`). Defaults to `'STDTMPLEMPTY'` on creation. |
 | `trantype` | `string` | No | Transaction type code (`<trantype>`, e.g., `'CUSTINVC'`, `'SALESORD'`, `'VENDBILL'`, `'ITEMSHIP'`, `'PURCHORD'`). |
 | `printtype` | `string` | No | Print type (`<printtype>`, e.g., `'TRANSACTION'`, `'PACKINGSLIP'`, `'PICKINGTICKET'`, `'ITEMLABEL'`, `'CUSTOMRECORD'`, `'CUSTOMTRANSACTION'`, `'SEARCH'`). *(Note: `'STATEMENT'` is rejected up front because NetSuite SDF does not support Customer Statement templates.)* |

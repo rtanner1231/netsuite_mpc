@@ -1354,10 +1354,154 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
   }
 
   /**
+   * Extracts structured diagnostic details (`name`, `message`, `type`, `stack`) from a SuiteScript exception.
+   *
+   * @param {*} err
+   * @returns {{ name: string, message: string, type?: string, stack?: string }}
+   */
+  function extractErrorDetails(err) {
+    if (!err) {
+      return { name: "Error", message: "Unknown error" };
+    }
+    if (typeof err === "string") {
+      return { name: "Error", message: err };
+    }
+    const name = err.name ? String(err.name) : "Error";
+    const message = getErrorMessage(err);
+    const details = {
+      name: name,
+      message: message,
+    };
+    if (err.type) {
+      details.type = String(err.type);
+    }
+    if (err.stack) {
+      details.stack = Array.isArray(err.stack)
+        ? err.stack.join("\n")
+        : String(err.stack);
+    }
+    return details;
+  }
+
+  /**
+   * Normalizes cross-environment NetSuite File Cabinet URLs (`http(s)://<account>.app.netsuite.com/core/media/media.nl?...&c=<account>...`)
+   * inside `<@filecabinet ... />` or `<img ... />` tags so hardcoded Production URLs do not fail with
+   * `SSS_INVALID_URL` or `UNEXPECTED_ERROR` when rendered in a Sandbox account (e.g., `<account>_SB1`).
+   *
+   * Supports two modes:
+   * - `"normalize_url"`: Rewrites `http://` -> `https://`, `<prod>.app.netsuite.com` -> `<active-slug>.app.netsuite.com`, and `c=<prod>` -> `c=<activeAccountId>`.
+   * - `"img_fallback"`: Also converts `<@filecabinet nstype="image" src="..." />` tags to standard BFO `<img src="..." />` tags.
+   *
+   * @param {string} content
+   * @param {"normalize_url" | "img_fallback"} mode
+   * @returns {{ content: string, modifiedCount: number }}
+   */
+  function sanitizeCrossEnvFileCabinetUrls(content, mode) {
+    if (!content || typeof content !== "string") {
+      return { content: content, modifiedCount: 0 };
+    }
+
+    const activeAccountId =
+      runtime && runtime.accountId ? String(runtime.accountId).trim() : "";
+    if (!activeAccountId) {
+      return { content: content, modifiedCount: 0 };
+    }
+
+    const activeDomainSlug = activeAccountId.toLowerCase().replace(/_/g, "-");
+    let modifiedCount = 0;
+
+    const normalizeMediaUrl = (rawUrl) => {
+      if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+      let url = rawUrl;
+      // 1. Upgrade http:// to https:// on netsuite.com media URLs
+      if (/^http:\/\/[^/]*netsuite\.com\//i.test(url)) {
+        url = url.replace(/^http:\/\//i, "https://");
+      }
+      // 2. Rewrite https://<any-account>.app.netsuite.com/core/media/media.nl to the active environment's domain
+      url = url.replace(
+        /^(https:\/\/)([a-z0-9-]+)(\.app\.netsuite\.com\/core\/media\/media\.nl\b)/i,
+        (full, proto, hostSlug, rest) => {
+          if (hostSlug.toLowerCase() !== activeDomainSlug) {
+            return `${proto}${activeDomainSlug}${rest}`;
+          }
+          return full;
+        },
+      );
+      // 3. Rewrite c=<account> query parameter on media.nl URLs to match activeAccountId
+      if (/\/core\/media\/media\.nl\b/i.test(url)) {
+        url = url.replace(
+          /([?&]|&amp;)c=([a-zA-Z0-9_-]+)/g,
+          (full, sep, compId) => {
+            if (compId.toUpperCase() !== activeAccountId.toUpperCase()) {
+              return `${sep}c=${activeAccountId}`;
+            }
+            return full;
+          },
+        );
+      }
+      return url;
+    };
+
+    // Match <@filecabinet ... /> directives
+    let updated = content.replace(
+      /<@filecabinet\b([^>]*?)\/?\s*>/gi,
+      (fullTag, attrsStr) => {
+        let newAttrs = attrsStr.replace(
+          /\bsrc\s*=\s*(["'])([^"']*)\1/i,
+          (srcMatch, quote, srcVal) => {
+            const normUrl = normalizeMediaUrl(srcVal);
+            if (normUrl !== srcVal) {
+              modifiedCount++;
+            }
+            return `src=${quote}${normUrl}${quote}`;
+          },
+        );
+
+        if (mode === "img_fallback" && /\bnstype\s*=\s*["']image["']/i.test(newAttrs)) {
+          // Strip nstype="image" and convert <@filecabinet ...> to <img ... />
+          const imgAttrs = newAttrs
+            .replace(/\bnstype\s*=\s*["'][^"']*["']\s*/gi, " ")
+            .trim();
+          modifiedCount++;
+          return `<img ${imgAttrs} />`;
+        }
+
+        if (newAttrs !== attrsStr) {
+          return `<@filecabinet${newAttrs}/>`;
+        }
+        return fullTag;
+      },
+    );
+
+    // Also normalize any direct <img src="http(s)://<prod>.app.netsuite.com/core/media/media.nl..." /> tags
+    updated = updated.replace(
+      /(<img\b[^>]*?\bsrc\s*=\s*)(["'])([^"']*\/core\/media\/media\.nl[^"']*)\2/gi,
+      (fullMatch, prefix, quote, srcVal) => {
+        const normUrl = normalizeMediaUrl(srcVal);
+        if (normUrl !== srcVal) {
+          modifiedCount++;
+          return `${prefix}${quote}${normUrl}${quote}`;
+        }
+        return fullMatch;
+      },
+    );
+
+    return {
+      content: updated,
+      modifiedCount: modifiedCount,
+    };
+  }
+
+  /**
    * ACTION: RENDER_PDF_TEMPLATE
    * Uses N/render to render an Advanced PDF/HTML Template (by scriptId or inline pdfContent)
    * against a record (explicit or auto-sampled), saved search, and/or custom data sources,
    * returning the base64-encoded PDF binary and optional evaluated BFO XML string.
+   *
+   * Automatically binds `${subsidiary}` (in OneWorld accounts when the target record has a `subsidiary` field)
+   * and `${companyInformation}` (via `N/config.Type.COMPANY_INFORMATION`) to mirror NetSuite's native print engine.
+   * Also always captures `evaluatedXml` (`renderer.renderAsString()`) prior to `renderer.renderAsPdf()` for error diagnostics,
+   * and automatically recovers from cross-environment Sandbox/Production `<@filecabinet>` image URL mismatches.
    *
    * @param {Object} request
    * @param {string} [request.scriptId]
@@ -1383,21 +1527,24 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
       const script = runtime.getCurrentScript();
       const startGovernance = script.getRemainingUsage();
       const timer = new ExecutionTimer();
+      const warnings = [];
 
-      const renderer = render.create();
-
-      // 1. Set template source: inline pdfContent (if provided) or deployed scriptId
-      if (rawPdfContent) {
-        renderer.templateContent = request.pdfContent;
-      } else {
-        renderer.setTemplateByScriptId({
-          scriptId: rawScriptId.toUpperCase(),
-        });
-      }
-
-      // 2. Bind record if recordType is specified
+      // 1. Load data sources once so we can bind them to the renderer (and any fallback retry renderer)
       let resolvedRecordId = null;
       let isAutoSampled = false;
+      let recordObj = null;
+      let subRecordObj = null;
+      let boundSubsidiaryId = null;
+      let companyInfoObj = null;
+      let boundCompanyInformation = false;
+
+      const customData =
+        request.customData &&
+        typeof request.customData === "object" &&
+        !Array.isArray(request.customData)
+          ? request.customData
+          : null;
+
       const recordType =
         typeof request.recordType === "string" && request.recordType.trim()
           ? request.recordType.trim()
@@ -1408,74 +1555,240 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
         resolvedRecordId = sampleInfo.resolvedId;
         isAutoSampled = sampleInfo.isAutoSampled;
 
-        const recordObj = record.load({
+        recordObj = record.load({
           type: recordType,
           id: resolvedRecordId,
           isDynamic: false,
         });
 
-        renderer.addRecord({
-          templateName: "record",
-          record: recordObj,
-        });
+        // Auto-load and bind ${subsidiary} in OneWorld accounts unless customData.subsidiary was explicitly overridden
+        if (!customData || !Object.prototype.hasOwnProperty.call(customData, "subsidiary")) {
+          if (recordType.toLowerCase() === "subsidiary") {
+            subRecordObj = recordObj;
+            boundSubsidiaryId = Number(resolvedRecordId);
+          } else {
+            try {
+              const rawSubId = recordObj.getValue({ fieldId: "subsidiary" });
+              if (rawSubId != null && String(rawSubId).trim() !== "") {
+                const subIdNum = Number(rawSubId);
+                if (!isNaN(subIdNum) && subIdNum > 0) {
+                  subRecordObj = record.load({
+                    type: record.Type && record.Type.SUBSIDIARY ? record.Type.SUBSIDIARY : "subsidiary",
+                    id: subIdNum,
+                    isDynamic: false,
+                  });
+                  boundSubsidiaryId = subIdNum;
+                }
+              }
+            } catch {
+              // Ignore if subsidiary feature is not enabled or record has no subsidiary field
+            }
+          }
+        }
       }
 
-      // 3. Bind saved search results if searchId is specified
+      // Auto-load and bind ${companyInformation} unless customData.companyInformation was explicitly overridden
+      if (!customData || !Object.prototype.hasOwnProperty.call(customData, "companyInformation")) {
+        try {
+          if (config && config.load && config.Type && config.Type.COMPANY_INFORMATION) {
+            companyInfoObj = config.load({
+              type: config.Type.COMPANY_INFORMATION,
+            });
+            if (companyInfoObj) {
+              boundCompanyInformation = true;
+            }
+          }
+        } catch {
+          // Ignore if current user role lacks Set Up Company permission
+        }
+      }
+
       const searchId =
         typeof request.searchId === "string" && request.searchId.trim()
           ? request.searchId.trim()
           : null;
+      const searchObj = searchId ? search.load({ id: searchId }) : null;
 
-      if (searchId) {
-        const searchObj = search.load({ id: searchId });
-        renderer.addSearchResults({
-          templateName: "results",
-          searchResult: searchObj.run(),
-        });
-      }
-
-      // 4. Bind any custom data sources (customData: { [alias]: object })
-      if (
-        request.customData &&
-        typeof request.customData === "object" &&
-        !Array.isArray(request.customData)
-      ) {
-        for (const alias of Object.keys(request.customData)) {
-          const dataVal = request.customData[alias];
-          if (dataVal && typeof dataVal === "object") {
-            renderer.addCustomDataSource({
-              alias: alias,
-              format: render.DataSource.OBJECT,
-              data: dataVal,
-            });
-          }
+      // Helper to create and configure a TemplateRenderer instance
+      const buildConfiguredRenderer = (overrideTemplateContent) => {
+        const r = render.create();
+        if (overrideTemplateContent != null) {
+          r.templateContent = overrideTemplateContent;
+        } else if (rawPdfContent) {
+          r.templateContent = request.pdfContent;
+        } else {
+          r.setTemplateByScriptId({
+            scriptId: rawScriptId.toUpperCase(),
+          });
         }
-      }
 
-      // 5. Evaluate FreeMarker if requested or needed for BFO error diagnostics
-      let evaluatedXml = null;
-      if (request.returnEvaluatedXml) {
-        evaluatedXml = renderer.renderAsString();
-      }
+        if (recordObj) {
+          r.addRecord({
+            templateName: "record",
+            record: recordObj,
+          });
+        }
 
-      // 6. Render as PDF binary
-      let pdfBase64;
-      try {
-        const pdfFile = renderer.renderAsPdf();
-        pdfBase64 = pdfFile.getContents();
-      } catch (renderErr) {
-        // Attempt to capture the FreeMarker-evaluated XML so the agent can see the exact BFO error context
-        if (evaluatedXml === null) {
+        if (subRecordObj) {
           try {
-            evaluatedXml = renderer.renderAsString();
+            r.addRecord({
+              templateName: "subsidiary",
+              record: subRecordObj,
+            });
           } catch {
-            // Ignore if FreeMarker evaluation itself failed
+            // Ignore if renderer rejects subsidiary binding
           }
         }
-        const errMsg = getErrorMessage(renderErr);
+
+        if (companyInfoObj) {
+          try {
+            r.addRecord({
+              templateName: "companyInformation",
+              record: companyInfoObj,
+            });
+          } catch {
+            boundCompanyInformation = false;
+          }
+        }
+
+        if (searchObj) {
+          r.addSearchResults({
+            templateName: "results",
+            searchResult: searchObj.run(),
+          });
+        }
+
+        if (customData) {
+          for (const alias of Object.keys(customData)) {
+            const dataVal = customData[alias];
+            if (dataVal && typeof dataVal === "object") {
+              r.addCustomDataSource({
+                alias: alias,
+                format: render.DataSource.OBJECT,
+                data: dataVal,
+              });
+            }
+          }
+        }
+
+        return r;
+      };
+
+      const renderer = buildConfiguredRenderer(null);
+
+      // 2. Always evaluate FreeMarker (renderAsString) BEFORE renderAsPdf() so we can distinguish
+      // FreeMarker/<@filecabinet> evaluation errors from BFO XML->PDF conversion errors and always have evaluatedXml on failure.
+      let evaluatedXml = null;
+      let evalError = null;
+
+      try {
+        evaluatedXml = renderer.renderAsString();
+      } catch (err) {
+        evalError = err;
+      }
+
+      // If FreeMarker / <@filecabinet> evaluation failed and we have templateContent with <@filecabinet,
+      // try normalizing cross-environment Sandbox/Production <@filecabinet> URLs.
+      const baseTemplateStr =
+        typeof renderer.templateContent === "string" && renderer.templateContent
+          ? renderer.templateContent
+          : rawPdfContent
+            ? request.pdfContent
+            : "";
+
+      if (evalError && baseTemplateStr && /<@filecabinet\b/i.test(baseTemplateStr)) {
+        for (const fallbackMode of ["normalize_url", "img_fallback"]) {
+          const sanitized = sanitizeCrossEnvFileCabinetUrls(baseTemplateStr, fallbackMode);
+          if (sanitized.modifiedCount > 0) {
+            try {
+              const retryRenderer = buildConfiguredRenderer(sanitized.content);
+              evaluatedXml = retryRenderer.renderAsString();
+              evalError = null;
+              warnings.push(
+                fallbackMode === "normalize_url"
+                  ? `Normalized ${sanitized.modifiedCount} cross-environment <@filecabinet> / media.nl image URL(s) to match active account "${runtime.accountId}".`
+                  : `Converted ${sanitized.modifiedCount} cross-environment <@filecabinet nstype="image"> tag(s) to standard <img src="..." /> tags so the template could render in "${runtime.accountId}".`,
+              );
+              break;
+            } catch {
+              // Keep trying next fallback mode
+            }
+          }
+        }
+      }
+
+      if (evalError) {
+        const errDetails = extractErrorDetails(evalError);
         return {
           success: false,
-          errorMessage: `PDF rendering failed: ${errMsg}`,
+          failureStage: "freemarker_evaluation",
+          errorMessage: `FreeMarker template evaluation failed: ${errDetails.message}`,
+          errorDetails: errDetails,
+          ...(warnings.length > 0 ? { warnings: warnings } : {}),
+        };
+      }
+
+      // 3. Render as PDF binary
+      let pdfBase64 = null;
+      let bfoError = null;
+
+      try {
+        // If we already recovered via a sanitized template during renderAsString, render that evaluatedXml directly
+        if (warnings.length > 0 && evaluatedXml) {
+          const pdfFile = render.xmlToPdf({ xmlString: evaluatedXml });
+          pdfBase64 = pdfFile.getContents();
+        } else {
+          const pdfFile = renderer.renderAsPdf();
+          pdfBase64 = pdfFile.getContents();
+        }
+      } catch (renderErr) {
+        bfoError = renderErr;
+      }
+
+      // If renderAsPdf() threw an error (e.g. UNEXPECTED_ERROR or SSS_INVALID_URL due to cross-environment
+      // Production media.nl URLs or <@filecabinet> tags in Sandbox), attempt automatic URL normalization on evaluatedXml / template
+      if (bfoError && evaluatedXml) {
+        for (const fallbackMode of ["normalize_url", "img_fallback"]) {
+          const sanitizedEval = sanitizeCrossEnvFileCabinetUrls(evaluatedXml, fallbackMode);
+          const sanitizedTpl = baseTemplateStr
+            ? sanitizeCrossEnvFileCabinetUrls(baseTemplateStr, fallbackMode)
+            : { content: "", modifiedCount: 0 };
+
+          if (sanitizedEval.modifiedCount > 0 || sanitizedTpl.modifiedCount > 0) {
+            try {
+              if (sanitizedTpl.modifiedCount > 0) {
+                const retryRenderer = buildConfiguredRenderer(sanitizedTpl.content);
+                evaluatedXml = retryRenderer.renderAsString();
+                const pdfFile = retryRenderer.renderAsPdf();
+                pdfBase64 = pdfFile.getContents();
+              } else {
+                evaluatedXml = sanitizedEval.content;
+                const pdfFile = render.xmlToPdf({ xmlString: evaluatedXml });
+                pdfBase64 = pdfFile.getContents();
+              }
+              bfoError = null;
+              const count = sanitizedTpl.modifiedCount || sanitizedEval.modifiedCount;
+              warnings.push(
+                fallbackMode === "normalize_url"
+                  ? `Normalized ${count} cross-environment <@filecabinet> / media.nl URL(s) to match active account "${runtime.accountId}" after initial renderAsPdf() failure.`
+                  : `Converted ${count} cross-environment <@filecabinet nstype="image"> tag(s) to <img src="..." /> after initial renderAsPdf() failure in "${runtime.accountId}".`,
+              );
+              break;
+            } catch {
+              // Continue to next fallback or report original bfoError
+            }
+          }
+        }
+      }
+
+      if (bfoError) {
+        const errDetails = extractErrorDetails(bfoError);
+        return {
+          success: false,
+          failureStage: "bfo_pdf_conversion",
+          errorMessage: `BFO XML-to-PDF rendering failed: ${errDetails.message}`,
+          errorDetails: errDetails,
+          ...(warnings.length > 0 ? { warnings: warnings } : {}),
           ...(evaluatedXml ? { evaluatedXml: evaluatedXml } : {}),
         };
       }
@@ -1490,14 +1803,24 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
         recordType: recordType,
         resolvedRecordId: resolvedRecordId,
         isAutoSampled: isAutoSampled,
+        boundSubsidiaryId: boundSubsidiaryId,
+        boundCompanyInformation: boundCompanyInformation,
         searchId: searchId,
         pdfBase64: pdfBase64,
-        ...(evaluatedXml !== null ? { evaluatedXml: evaluatedXml } : {}),
+        ...(warnings.length > 0 ? { warnings: warnings } : {}),
+        ...(request.returnEvaluatedXml && evaluatedXml !== null
+          ? { evaluatedXml: evaluatedXml }
+          : {}),
         timeElapsedMS: timeElapsedMS,
         governanceUsed: governanceUsed,
       };
     } catch (e) {
-      return makeErrorResponse(`Unable to render Advanced PDF Template: ${getErrorMessage(e)}`);
+      const errDetails = extractErrorDetails(e);
+      return {
+        success: false,
+        errorMessage: `Unable to render Advanced PDF Template: ${errDetails.message}`,
+        errorDetails: errDetails,
+      };
     }
   }
 
@@ -1654,7 +1977,12 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
         governanceUsed: governanceUsed,
       };
     } catch (e) {
-      return makeErrorResponse(`Unable to render Email Template: ${getErrorMessage(e)}`);
+      const errDetails = extractErrorDetails(e);
+      return {
+        success: false,
+        errorMessage: `Unable to render Email Template: ${errDetails.message}`,
+        errorDetails: errDetails,
+      };
     }
   }
 

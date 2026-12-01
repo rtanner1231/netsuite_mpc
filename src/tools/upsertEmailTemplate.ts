@@ -12,7 +12,7 @@ import {
 export const upsertEmailTemplateTool: ToolDefinition = {
     name: "netsuite_upsert_email_template",
     description:
-        "Creates or updates an Email Template (custemailtmpl_*) and its inline HTML / FreeMarker file (<scriptId>.template.html) or File Cabinet <mediaitem> reference in NetSuite via an isolated temporary SDF project. If the template already exists in NetSuite, its current definition is downloaded first and merged with the provided parameters so omitted properties are preserved. When creating a new template, 'name' and either 'htmlContent' or 'mediaItemPath' are required.",
+        "Creates or updates an Email Template (custemailtmpl_*) and its inline HTML / FreeMarker file (<scriptId>.template.html) or File Cabinet <mediaitem> reference in NetSuite via an isolated temporary SDF project. If the template already exists in NetSuite, its current definition is downloaded first and merged with the provided parameters so omitted properties are preserved. For large inline HTML templates, pass 'patches' (an array of { oldText, newText, replaceAll? } search-and-replace edits) or 'htmlContentFilePath' (e.g., '/tmp/netsuite-mcp-previews/<scriptId>.template.html') instead of passing the entire 'htmlContent' inline. When creating a new template, 'name' and either 'htmlContent' (or 'htmlContentFilePath') or 'mediaItemPath' are required.",
     meta: {
         isDestructive: true,
         requiresSdf: true
@@ -23,7 +23,7 @@ export const upsertEmailTemplateTool: ToolDefinition = {
             scriptId: {
                 type: "string",
                 description:
-                    "Maps to the scriptid attribute (max 99 chars). Automatically prepends 'custemailtmpl_' if omitted."
+                    "Maps to the scriptid attribute (max 99 chars). Case-insensitive; automatically prepends 'custemailtmpl_' if omitted."
             },
             name: {
                 type: "string",
@@ -38,7 +38,38 @@ export const upsertEmailTemplateTool: ToolDefinition = {
             htmlContent: {
                 type: "string",
                 description:
-                    "Written to <scriptId>.template.html with <usesmedia>F</usesmedia>. Required when creating a new template unless 'mediaItemPath' is provided."
+                    "Full HTML + FreeMarker body written to <scriptId>.template.html with <usesmedia>F</usesmedia>. For updating large existing templates, prefer 'patches' or 'htmlContentFilePath' to avoid hitting output token limits."
+            },
+            htmlContentFilePath: {
+                type: "string",
+                description:
+                    "Optional local file path on disk containing the full HTML + FreeMarker body (for example, the 'templateFilePath' '/tmp/netsuite-mcp-previews/<scriptId>.template.html' returned by netsuite_read_email_template). Mutually exclusive with inline 'htmlContent' and 'mediaItemPath'."
+            },
+            patches: {
+                type: "array",
+                description:
+                    "Optional array of search-and-replace edits applied sequentially against the existing inline HTML template downloaded from NetSuite (or against 'htmlContentFilePath' / 'htmlContent' if provided). Ideal for updating large email templates without emitting the full HTML string. Line endings (CRLF/LF) are normalized automatically during matching.",
+                items: {
+                    type: "object",
+                    properties: {
+                        oldText: {
+                            type: "string",
+                            description:
+                                "Exact text in the existing HTML template to find and replace."
+                        },
+                        newText: {
+                            type: "string",
+                            description:
+                                "Replacement text to substitute for 'oldText'."
+                        },
+                        replaceAll: {
+                            type: "boolean",
+                            description:
+                                "Whether to replace all occurrences of 'oldText' (default false). When false, the tool fails with an error if 'oldText' matches 0 or more than 1 location."
+                        }
+                    },
+                    required: ["oldText", "newText"]
+                }
             },
             mediaItemPath: {
                 type: "string",

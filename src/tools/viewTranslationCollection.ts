@@ -2,7 +2,11 @@ import { ToolDefinition } from "../types/index.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { getProjectRoot } from "../utils/mcp.js";
 import { downloadSdfObjectXml } from "../utils/objects.js";
-import { parseTranslationCollectionXml, toSdfLocale } from "../utils/translations.js";
+import {
+    normalizeTranslationCollectionScriptId,
+    parseTranslationCollectionXml,
+    toSdfLocale
+} from "../utils/translations.js";
 import { callNetsuiteRestlet } from "../utils/api.js";
 
 type ViewTranslationCollectionArgs = {
@@ -51,9 +55,7 @@ export const viewTranslationCollectionTool: ToolDefinition = {
                 };
             }
 
-            const scriptId = rawScriptId.toLowerCase().endsWith(".xml")
-                ? rawScriptId.slice(0, -4)
-                : rawScriptId;
+            const scriptId = normalizeTranslationCollectionScriptId(rawScriptId);
 
             const projectRoot = await getProjectRoot(server);
 
