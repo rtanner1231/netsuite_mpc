@@ -1,6 +1,6 @@
 {
   "name": "@rtanner1231/netsuite-dev-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "NetSuite Schema Provider & Development MCP Server",
   "main": "build/index.js",
   "bin": {
