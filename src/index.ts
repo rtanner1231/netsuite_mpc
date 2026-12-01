@@ -216,7 +216,8 @@ const startConfigWatcher = async (mcpServer: Server): Promise<void> => {
 
     try {
         const watcher = fs.watch(MCP_DIR, (_eventType, filename) => {
-            if (filename && filename !== "state.json" && filename !== "env.json" && filename !== "config.json") {
+            const lowerName = typeof filename === "string" ? filename.toLowerCase() : "";
+            if (lowerName && lowerName !== "state.json" && lowerName !== "env.json" && lowerName !== "config.json") {
                 return;
             }
             if (debounceTimer) {

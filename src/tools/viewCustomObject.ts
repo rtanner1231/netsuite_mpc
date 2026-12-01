@@ -17,6 +17,7 @@ import {
 import { standardRecordSdfIds } from "../utils/customRecords.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 export type ViewCustomObjectTypeFilter =
     | "auto"
@@ -730,7 +731,7 @@ export const viewCustomObjectTool: ToolDefinition = {
                     const typesArg = sdfTypesToList.join(" ");
                     const { stdout } = await execAsync(
                         `suitecloud object:list --type ${typesArg}`,
-                        { cwd: tempProject.tempDir }
+                        { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
                     );
 
                     const objectsByType: Record<string, string[]> = {};

@@ -20,6 +20,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { ToolDefinition } from "../types/index.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 type ToolReturnType = ReturnType<ToolDefinition["execute"]>;
 
@@ -208,7 +209,7 @@ export const syncSdfObjectToMainProject = async (args: {
         }
     }
 
-    const relativePath = path.relative(projectRoot, targetPath) || targetPath;
+    const relativePath = (path.relative(projectRoot, targetPath) || targetPath).replace(/\\/g, "/");
     return {
         savedPath: targetPath,
         relativePath,
@@ -428,7 +429,7 @@ export const downloadSdfObjectInTempProject = async (
     type = "ALL"
 ): Promise<string> => {
     const command = `suitecloud object:import --type ${type} --scriptid ${scriptId} --destinationfolder /Objects`;
-    await execAsync(command, { cwd: tempProject.tempDir });
+    await execAsync(command, { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER });
 
     return tempProject.getLocalObjectPath(scriptId);
 };

@@ -32,6 +32,7 @@ import {
 } from "./scriptXml.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 const fileExists = async (targetPath: string): Promise<boolean> => {
     try {
@@ -475,13 +476,13 @@ export const tryImportScriptInTempProject = async (
     const sdfType = knownRootElement || "ALL";
     const command = `suitecloud object:import --type ${sdfType} --scriptid ${scriptId} --destinationfolder /Objects`;
     try {
-        await execAsync(command, { cwd: tempProject.tempDir });
+        await execAsync(command, { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER });
     } catch {
         if (sdfType !== "ALL") {
             try {
                 await execAsync(
                     `suitecloud object:import --type ALL --scriptid ${scriptId} --destinationfolder /Objects`,
-                    { cwd: tempProject.tempDir }
+                    { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
                 );
             } catch {
                 return null;

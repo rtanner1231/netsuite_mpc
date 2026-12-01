@@ -268,6 +268,14 @@ export const deleteStoredTokenForEnvironment = async (
     }
 };
 
+const arePathsEqual = (pathA: string, pathB: string): boolean => {
+    const resolvedA = path.resolve(pathA);
+    const resolvedB = path.resolve(pathB);
+    return process.platform === "win32"
+        ? resolvedA.toLowerCase() === resolvedB.toLowerCase()
+        : resolvedA === resolvedB;
+};
+
 export const renameEnvironmentOAuth2Artifacts = async (
     fromEnv: string,
     toEnv: string,
@@ -308,7 +316,11 @@ export const renameEnvironmentOAuth2Artifacts = async (
         } catch {
             await fs.rename(oldKeyPath, newKeyPath);
         }
-        if (envConfig && envConfig.privateKeyPath === oldKeyPath) {
+        if (
+            envConfig &&
+            typeof envConfig.privateKeyPath === "string" &&
+            arePathsEqual(envConfig.privateKeyPath, oldKeyPath)
+        ) {
             envConfig.privateKeyPath = newKeyPath;
         }
     } catch {
@@ -568,7 +580,7 @@ export const inspectM2MKeyMetadata = async (
     const managedKeyPath = getManagedPrivateKeyPath(envName);
     const managedCertPath = getManagedCertificatePath(envName);
     const effectiveKeyPath = resolveEffectivePrivateKeyPath(envName, cfg);
-    const isManagedKey = path.resolve(effectiveKeyPath) === path.resolve(managedKeyPath);
+    const isManagedKey = arePathsEqual(effectiveKeyPath, managedKeyPath);
 
     let hasPrivateKey = false;
     let algorithm: string | undefined;

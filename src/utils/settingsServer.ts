@@ -3,7 +3,7 @@ import { createReadStream } from "fs";
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { exec } from "child_process";
+import { exec, execFile } from "child_process";
 import { fileURLToPath } from "url";
 import sqlite3 from "sqlite3";
 import { open } from "sqlite";
@@ -172,15 +172,33 @@ const writePersistedSession = async (port: number, token: string): Promise<void>
 
 export const openUrlInBrowser = (url: string): Promise<boolean> => {
     return new Promise((resolve) => {
-        let cmd: string;
         if (process.platform === "win32") {
-            cmd = `cmd /c start "" "${url}"`;
-        } else if (process.platform === "darwin") {
-            cmd = `open "${url}"`;
-        } else {
-            cmd = `xdg-open "${url}"`;
+            // Escape cmd.exe meta-characters (&, |, <, >, ^) so query parameters in OAuth URLs are not split by cmd.exe
+            const escapedForCmd = url.replace(/[&|<>^]/g, "^$&");
+            execFile(
+                "cmd.exe",
+                ["/c", "start", "", escapedForCmd],
+                { windowsHide: true },
+                (error) => {
+                    if (!error) {
+                        resolve(true);
+                        return;
+                    }
+                    // Fallback to rundll32 if cmd /c start fails
+                    execFile(
+                        "rundll32.exe",
+                        ["url.dll,FileProtocolHandler", url],
+                        { windowsHide: true },
+                        (fallbackErr) => {
+                            resolve(!fallbackErr);
+                        }
+                    );
+                }
+            );
+            return;
         }
 
+        const cmd = process.platform === "darwin" ? `open "${url}"` : `xdg-open "${url}"`;
         exec(cmd, (error) => {
             if (error) {
                 resolve(false);
@@ -360,15 +378,70 @@ const broadcastSseEvent = (payloadObj: Record<string, any>): void => {
     }
 };
 
+const WINDOWS_RESERVED_DEVICE_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
 const validateEnvNameForFilename = (envName: string): string => {
     const trimmed = envName.trim();
     if (!trimmed) {
         throw new Error("Environment name cannot be empty.");
     }
-    if (/[\/\\]/.test(trimmed) || trimmed === "." || trimmed === "..") {
-        throw new Error("Environment name cannot contain path separators.");
+    if (/[\/\\:*?"<>|]/.test(trimmed) || trimmed === "." || trimmed === "..") {
+        throw new Error("Environment name cannot contain path separators or illegal filename characters (\\ / : * ? \" < > |).");
+    }
+    if (trimmed.endsWith(".")) {
+        throw new Error("Environment name cannot end with a period.");
+    }
+    if (WINDOWS_RESERVED_DEVICE_NAMES.test(trimmed)) {
+        throw new Error(`Environment name '${trimmed}' is a reserved system device name.`);
     }
     return trimmed;
+};
+
+/**
+ * Atomically renames a file or directory across platforms, retrying briefly on Windows
+ * if a transient file handle lock (EPERM / EBUSY / EACCES) is held, and falling back
+ * to copyFile + unlink for regular files when overwrite rename is blocked on Windows.
+ */
+const renameWithWindowsRetry = async (
+    fromPath: string,
+    toPath: string,
+    allowOverwrite = false
+): Promise<void> => {
+    const maxAttempts = 5;
+    let lastErr: any;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            await fs.rename(fromPath, toPath);
+            return;
+        } catch (err: any) {
+            lastErr = err;
+            const code = err?.code;
+            const isTransientLock = code === "EPERM" || code === "EBUSY" || code === "EACCES";
+            if (!isTransientLock) {
+                throw err;
+            }
+
+            if (attempt < maxAttempts) {
+                await new Promise((r) => setTimeout(r, 80 * attempt));
+            }
+        }
+    }
+
+    if (allowOverwrite) {
+        const st = await fs.stat(fromPath);
+        if (st.isFile()) {
+            await fs.copyFile(fromPath, toPath);
+            try {
+                await fs.unlink(fromPath);
+            } catch {
+                // Ignore temp file cleanup failure
+            }
+            return;
+        }
+    }
+
+    throw lastErr;
 };
 
 const migrateEnvironmentArtifacts = async (
@@ -386,7 +459,7 @@ const migrateEnvironmentArtifacts = async (
             await fs.access(newDb);
             // Do not overwrite if newDb already exists
         } catch {
-            await fs.rename(oldDb, newDb);
+            await renameWithWindowsRetry(oldDb, newDb, false);
         }
     } catch {
         // oldDb doesn't exist
@@ -399,7 +472,7 @@ const migrateEnvironmentArtifacts = async (
         try {
             await fs.access(newLance);
         } catch {
-            await fs.rename(oldLance, newLance);
+            await renameWithWindowsRetry(oldLance, newLance, false);
         }
     } catch {
         // oldLance doesn't exist
@@ -1258,7 +1331,7 @@ const ensureSettingsServerRunning = async (
                 try {
                     await fs.writeFile(tempPath, buffer);
                     const { tableCount, fieldCount } = await validateUploadedSqliteSchema(tempPath);
-                    await fs.rename(tempPath, targetPath);
+                    await renameWithWindowsRetry(tempPath, targetPath, true);
 
                     const status = await getEnvironmentDatabaseStatus(envName);
                     sendJson(res, 200, {

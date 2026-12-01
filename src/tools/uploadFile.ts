@@ -13,6 +13,7 @@ import util from "util";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 export const uploadFileTool: ToolDefinition = {
     name: "netsuite_upload_file",
@@ -103,7 +104,7 @@ export const uploadFileTool: ToolDefinition = {
                     try {
                         const { stdout } = await execAsync(
                             `suitecloud file:upload --paths ${cliPathsString}`,
-                            { cwd: tempProject.tempDir }
+                            { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
                         );
                         return { content: [{ type: "text", text: `Success!\nOutput:\n${stdout}` }] };
                     } catch (uploadError: any) {

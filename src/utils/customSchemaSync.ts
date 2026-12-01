@@ -1318,18 +1318,26 @@ export async function updateTablesInLanceDb(
     }));
 
     const vectordb = await lancedb.connect(lancePath);
-    const table = await vectordb.openTable(LANCEDB_TABLE_NAME);
-
-    for (const rec of records) {
-        const safeId = rec.id.replace(/'/g, "''");
-        await table.delete(`id = '${safeId}'`);
-    }
-    await table.add(records);
-
     try {
-        await table.optimize({ cleanupOlderThan: new Date() });
-    } catch {
-        // Ignore optimization errors
+        const table = await vectordb.openTable(LANCEDB_TABLE_NAME);
+
+        for (const rec of records) {
+            const safeId = rec.id.replace(/'/g, "''");
+            await table.delete(`id = '${safeId}'`);
+        }
+        await table.add(records);
+
+        try {
+            await table.optimize({ cleanupOlderThan: new Date() });
+        } catch {
+            // Ignore optimization errors
+        }
+    } finally {
+        try {
+            vectordb.close();
+        } catch {
+            // Ignore close errors
+        }
     }
 
     await touchLanceDbTimestamp(lancePath);

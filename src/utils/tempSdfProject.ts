@@ -225,7 +225,12 @@ export const createTempSdfProject = async (
 
         const cleanup = async (): Promise<void> => {
             try {
-                await fs.rm(tempDir, { recursive: true, force: true });
+                await fs.rm(tempDir, {
+                    recursive: true,
+                    force: true,
+                    maxRetries: 3,
+                    retryDelay: 100
+                });
             } catch {
                 // Ignore cleanup errors
             }
@@ -251,7 +256,12 @@ export const createTempSdfProject = async (
         };
     } catch (error) {
         try {
-            await fs.rm(tempDir, { recursive: true, force: true });
+            await fs.rm(tempDir, {
+                recursive: true,
+                force: true,
+                maxRetries: 3,
+                retryDelay: 100
+            });
         } catch {
             // Ignore cleanup errors on failed init
         }

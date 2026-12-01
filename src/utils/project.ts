@@ -6,6 +6,7 @@ import ts from "typescript";
 import { APP_CONFIG_PATH } from "./config.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 export type ObjectsFolderStrategy = "branch" | "flat" | "type";
 
@@ -474,7 +475,10 @@ export const runProjectBuild = async (
     const command = resolvedConfig.buildCommand || "npm run build";
 
     try {
-        const { stdout, stderr } = await execAsync(command, { cwd: projectRoot });
+        const { stdout, stderr } = await execAsync(command, {
+            cwd: projectRoot,
+            maxBuffer: EXEC_MAX_BUFFER
+        });
         return {
             built: true,
             success: true,
@@ -566,6 +570,7 @@ export const loadTsProject = async (
 
 const computeCommonDirectory = (dirs: string[]): string | undefined => {
     if (dirs.length === 0) return undefined;
+    const isWin = process.platform === "win32";
     const splitDirs = dirs.map(d => path.resolve(d).split(path.sep));
     const first = splitDirs[0];
     let commonLength = first.length;
@@ -574,24 +579,56 @@ const computeCommonDirectory = (dirs: string[]): string | undefined => {
         const current = splitDirs[i];
         commonLength = Math.min(commonLength, current.length);
         for (let j = 0; j < commonLength; j++) {
-            if (first[j] !== current[j]) {
+            const segA = isWin ? first[j].toLowerCase() : first[j];
+            const segB = isWin ? current[j].toLowerCase() : current[j];
+            if (segA !== segB) {
                 commonLength = j;
                 break;
             }
         }
     }
 
-    return first.slice(0, commonLength).join(path.sep) || path.sep;
+    if (commonLength === 0) {
+        return undefined;
+    }
+
+    const joined = first.slice(0, commonLength).join(path.sep);
+    if (isWin && /^[a-zA-Z]:$/.test(joined)) {
+        return joined + path.sep;
+    }
+    return joined || path.sep;
 };
 
 const toPosixPath = (p: string): string => p.replace(/\\/g, "/");
+
+/**
+ * Checks whether an input path is a true OS-level absolute path.
+ * On Windows, `path.isAbsolute("/SuiteScripts/foo.js")` returns `true` (treating it as drive-relative to `C:\`),
+ * whereas in NetSuite tools a leading single `/` (or `\`) without a drive letter (`C:`) or UNC prefix (`\\`)
+ * represents a NetSuite File Cabinet or project-relative path.
+ */
+export const isOsAbsolutePath = (p: string): boolean => {
+    const trimmed = p.trim();
+    if (!path.isAbsolute(trimmed)) {
+        return false;
+    }
+    if (process.platform === "win32") {
+        return /^[a-zA-Z]:[/\\]/.test(trimmed) || /^\\\\/.test(trimmed);
+    }
+    return true;
+};
 
 /**
  * Checks whether `childPath` is located inside `parentDir` safely across platforms
  * (handling Windows case-insensitive drive letters and path separators).
  */
 const isPathInsideDir = (parentDir: string, childPath: string): boolean => {
-    const rel = path.relative(path.resolve(parentDir), path.resolve(childPath));
+    const absParent = path.resolve(parentDir);
+    const absChild = path.resolve(childPath);
+    const rel =
+        process.platform === "win32"
+            ? path.relative(absParent.toLowerCase(), absChild.toLowerCase())
+            : path.relative(absParent, absChild);
     return Boolean(rel && !rel.startsWith("..") && !path.isAbsolute(rel));
 };
 
@@ -603,16 +640,18 @@ const extractFileCabinetPath = (
     targetPath: string,
     fileCabinetRoot: string
 ): string | null => {
-    const absTarget = path.resolve(targetPath);
-    const absFcRoot = path.resolve(fileCabinetRoot);
+    if (isOsAbsolutePath(targetPath)) {
+        const absTarget = path.resolve(targetPath);
+        const absFcRoot = path.resolve(fileCabinetRoot);
 
-    if (isPathInsideDir(absFcRoot, absTarget)) {
-        const rel = toPosixPath(path.relative(absFcRoot, absTarget));
-        return "/" + rel;
+        if (isPathInsideDir(absFcRoot, absTarget)) {
+            const rel = toPosixPath(path.relative(absFcRoot, absTarget));
+            return "/" + rel;
+        }
     }
 
     const posixTarget = toPosixPath(targetPath);
-    const fcMatch = posixTarget.match(/(?:^|\/)FileCabinet\/(.+)$/);
+    const fcMatch = posixTarget.match(/(?:^|\/)FileCabinet\/(.+)$/i);
     if (fcMatch && fcMatch[1]) {
         return "/" + fcMatch[1];
     }
@@ -630,7 +669,7 @@ const locateTypeScriptSourceFile = async (
     config: ProjectConfig,
     tsProject: ParsedTsProject | null
 ): Promise<string | null> => {
-    if (path.isAbsolute(inputPath) && (await fileExists(inputPath))) {
+    if (isOsAbsolutePath(inputPath) && (await fileExists(inputPath))) {
         return path.resolve(inputPath);
     }
 
@@ -661,9 +700,14 @@ const locateTypeScriptSourceFile = async (
     // Check if any file in tsconfig matches the suffix
     if (tsProject) {
         const normalizedSuffix = "/" + toPosixPath(stripped);
-        const matched = tsProject.commandLine.fileNames.find(f =>
-            toPosixPath(path.resolve(f)).endsWith(normalizedSuffix)
-        );
+        const lowerSuffix = normalizedSuffix.toLowerCase();
+        const useCaseInsensitive = process.platform === "win32" || !ts.sys.useCaseSensitiveFileNames;
+        const matched = tsProject.commandLine.fileNames.find(f => {
+            const posixFile = toPosixPath(path.resolve(f));
+            return useCaseInsensitive
+                ? posixFile.toLowerCase().endsWith(lowerSuffix)
+                : posixFile.endsWith(normalizedSuffix);
+        });
         if (matched) {
             return path.resolve(matched);
         }
@@ -767,11 +811,11 @@ export const resolveProjectFile = async (
     } else {
         // Non-TS file (e.g., .js)
         // Note: on Windows, path.isAbsolute("/SuiteScripts/foo.js") is true (drive-relative),
-        // so always also check workspace-relative path.resolve(projectRoot, stripped).
+        // so use isOsAbsolutePath and also check workspace-relative path.resolve(projectRoot, stripped).
         const stripped = trimmedInput.replace(/^[/\\]+/, "");
         const workspaceCandidate = path.resolve(projectRoot, stripped);
 
-        if (path.isAbsolute(trimmedInput) && (await fileExists(trimmedInput))) {
+        if (isOsAbsolutePath(trimmedInput) && (await fileExists(trimmedInput))) {
             resolvedLocalJsPath = path.resolve(trimmedInput);
         } else if (await fileExists(workspaceCandidate)) {
             resolvedLocalJsPath = workspaceCandidate;

@@ -5,6 +5,7 @@ import { syncSdfObjectToMainProject } from "./objects.js";
 import {
     getProjectConfig,
     getSdfSrcDir,
+    isOsAbsolutePath,
     ProjectConfig,
     ResolvedProjectFile,
     resolveEffectiveSaveToProject,
@@ -121,7 +122,7 @@ const buildAndResolveScriptFiles = async (args: {
     const strippedPrimary = trimmedPrimary.replace(/^[/\\]+/, "");
     const workspacePrimaryCandidate = path.resolve(projectRoot, strippedPrimary);
     const fileToInspect =
-        path.isAbsolute(trimmedPrimary) && (await fileExists(trimmedPrimary))
+        isOsAbsolutePath(trimmedPrimary) && (await fileExists(trimmedPrimary))
             ? path.resolve(trimmedPrimary)
             : (await fileExists(workspacePrimaryCandidate))
               ? workspacePrimaryCandidate
@@ -191,7 +192,7 @@ const resolveOrValidateTargetScriptId = async (args: {
                 scriptId: key,
                 name: lm.name,
                 scriptType: lm.rootElement,
-                source: `local project (${path.relative(projectRoot, lm.xmlPath)})`
+                source: `local project (${path.relative(projectRoot, lm.xmlPath).replace(/\\/g, "/")})`
             });
         }
     }

@@ -13,6 +13,7 @@ import util from "util";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 export type FileComparisonStatus =
     | "identical"
@@ -62,7 +63,7 @@ const importFilesFromNetsuite = async (
         const quotedPaths = pathsToImport.map(p => `"${p}"`).join(" ");
         return execAsync(
             `suitecloud file:import --paths ${quotedPaths} --excludeproperties`,
-            { cwd: tempDir }
+            { cwd: tempDir, maxBuffer: EXEC_MAX_BUFFER }
         );
     };
 

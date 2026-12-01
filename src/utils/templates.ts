@@ -11,6 +11,7 @@ import { getProjectConfig, ProjectConfig, resolveEffectiveSaveToProject } from "
 import { DeploySdfObjectOptions, syncSdfObjectToMainProject } from "./objects.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 export type SdfTemplateType = "advancedpdftemplate" | "emailtemplate";
 
@@ -409,7 +410,7 @@ export const listSdfTemplates = async (
             for (const type of typesToQuery) {
                 const { stdout } = await execAsync(
                     `suitecloud object:list --type ${type}`,
-                    { cwd: tempProject.tempDir }
+                    { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
                 );
 
                 for (const rawLine of stdout.split(/\r?\n/)) {
@@ -463,7 +464,7 @@ export const tryImportTemplateInTempProject = async (
 } | null> => {
     const command = `suitecloud object:import --type ${type} --scriptid ${scriptId} --destinationfolder /Objects`;
     try {
-        await execAsync(command, { cwd: tempProject.tempDir });
+        await execAsync(command, { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER });
     } catch {
         return null;
     }
@@ -685,7 +686,7 @@ export const deployTemplateFromTempProject = async (args: {
         if (companionFileName && companionContent !== undefined) {
             const targetCompanionPath = path.join(savedDir, companionFileName);
             await fs.writeFile(targetCompanionPath, companionContent, "utf-8");
-            const relCompanion = path.relative(projectRoot, targetCompanionPath) || targetCompanionPath;
+            const relCompanion = (path.relative(projectRoot, targetCompanionPath) || targetCompanionPath).replace(/\\/g, "/");
             companionNote = `, companion: ${relCompanion}`;
         }
 
@@ -1149,7 +1150,12 @@ export const ensureManagedPreviewDir = async (): Promise<string> => {
         const targetDir = previewDirPath;
         process.on("exit", () => {
             try {
-                fsSync.rmSync(targetDir, { recursive: true, force: true });
+                fsSync.rmSync(targetDir, {
+                    recursive: true,
+                    force: true,
+                    maxRetries: 3,
+                    retryDelay: 50
+                });
             } catch {
                 // Ignore cleanup errors on exit
             }

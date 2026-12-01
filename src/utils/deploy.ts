@@ -7,6 +7,7 @@ import { getActiveEnvironment, ENV_PATH } from "./config.js";
 import { getSdfSrcDir } from "./project.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 export interface DeployConfig {
     objects?: string[];
@@ -240,7 +241,7 @@ export const runSdfDeployInDir = async (
     try {
         const { stdout } = await execAsync(
             `suitecloud project:deploy --accountspecificvalues WARNING`,
-            { cwd: projectDir }
+            { cwd: projectDir, maxBuffer: EXEC_MAX_BUFFER }
         );
         return { success: true, output: `Success!\nOutput:\n${stdout}` };
     } catch (execError: any) {
@@ -294,7 +295,7 @@ export const runDeploymentPipeline = async (
         try {
             const { stdout } = await execAsync(
                 `suitecloud project:deploy --accountspecificvalues WARNING`,
-                { cwd: projectRoot }
+                { cwd: projectRoot, maxBuffer: EXEC_MAX_BUFFER }
             );
             return { success: true, output: `Success!\nOutput:\n${stdout}` };
         } catch (execError: any) {

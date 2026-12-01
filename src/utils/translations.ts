@@ -9,6 +9,7 @@ import { getProjectConfig, ProjectConfig, resolveEffectiveSaveToProject } from "
 import { DeploySdfObjectOptions, syncSdfObjectToMainProject } from "./objects.js";
 
 const execAsync = util.promisify(exec);
+const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 export interface TranslationStringDefinition {
     scriptId: string;
@@ -77,7 +78,7 @@ export const listSdfTranslationCollections = async (
         async (tempProject) => {
             const { stdout } = await execAsync(
                 `suitecloud object:list --type translationcollection`,
-                { cwd: tempProject.tempDir }
+                { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
             );
 
             const scriptIds: string[] = [];
@@ -495,7 +496,7 @@ export const deployTranslationCollectionFromTempProject = async (args: {
                 const targetXliffPath = path.join(projectTranslationsDir, fileName);
                 await fs.writeFile(targetXliffPath, xliffContent, "utf-8");
                 savedXliffRelativePaths.push(
-                    path.relative(projectRoot, targetXliffPath) || targetXliffPath
+                    (path.relative(projectRoot, targetXliffPath) || targetXliffPath).replace(/\\/g, "/")
                 );
             }
         }

@@ -55,13 +55,22 @@ export function renameRebuildState(fromEnv: string, toEnv: string): void {
 
 function stripPathsFromError(message: string, pathsToStrip: string[]): string {
     let sanitized = message;
+    const expandPathVariants = (p: string): string[] => {
+        if (!p) return [];
+        const posix = p.replace(/\\/g, "/");
+        const escapedBackslash = p.replace(/\\/g, "\\\\");
+        return Array.from(new Set([p, posix, escapedBackslash]));
+    };
+
     for (const p of pathsToStrip) {
-        if (p) {
-            sanitized = sanitized.split(p).join("<redacted_path>");
+        for (const variant of expandPathVariants(p)) {
+            sanitized = sanitized.split(variant).join("<redacted_path>");
         }
     }
     if (MCP_DIR) {
-        sanitized = sanitized.split(MCP_DIR).join("<redacted_dir>");
+        for (const variant of expandPathVariants(MCP_DIR)) {
+            sanitized = sanitized.split(variant).join("<redacted_dir>");
+        }
     }
     return sanitized;
 }
@@ -224,17 +233,38 @@ export async function rebuildVectorDatabaseForPaths(
     // then prune old MVCC versions so disk space is reclaimed immediately.
     try {
         const vectordb = await lancedb.connect(lancePath);
-        const table = await vectordb.createTable(LANCEDB_TABLE_NAME, records, { mode: "overwrite" });
         try {
-            await table.optimize({ cleanupOlderThan: new Date() });
-        } catch {
-            // Ignore optimization errors
+            const table = await vectordb.createTable(LANCEDB_TABLE_NAME, records, { mode: "overwrite" });
+            try {
+                await table.optimize({ cleanupOlderThan: new Date() });
+            } catch {
+                // Ignore optimization errors
+            }
+        } finally {
+            try {
+                vectordb.close();
+            } catch {
+                // Ignore close errors
+            }
         }
     } catch {
         // Fallback if existing .lance directory was corrupted: remove and recreate cleanly
-        await fs.rm(lancePath, { recursive: true, force: true });
+        await fs.rm(lancePath, {
+            recursive: true,
+            force: true,
+            maxRetries: 3,
+            retryDelay: 100
+        });
         const vectordb = await lancedb.connect(lancePath);
-        await vectordb.createTable(LANCEDB_TABLE_NAME, records, { mode: "overwrite" });
+        try {
+            await vectordb.createTable(LANCEDB_TABLE_NAME, records, { mode: "overwrite" });
+        } finally {
+            try {
+                vectordb.close();
+            } catch {
+                // Ignore close errors
+            }
+        }
     }
 
     await touchLanceDbTimestamp(lancePath);

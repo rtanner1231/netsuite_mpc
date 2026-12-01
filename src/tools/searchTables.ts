@@ -16,14 +16,22 @@ export async function searchTablesInLanceDb(
 ): Promise<any[]> {
     const queryVector = await generateEmbedding(query);
     const vectordb = await lancedb.connect(lancePath);
-    const table = await vectordb.openTable(LANCEDB_TABLE_NAME);
+    try {
+        const table = await vectordb.openTable(LANCEDB_TABLE_NAME);
 
-    const results = await table
-        .vectorSearch(queryVector)
-        .limit(limit)
-        .toArray();
+        const results = await table
+            .vectorSearch(queryVector)
+            .limit(limit)
+            .toArray();
 
-    return results;
+        return results;
+    } finally {
+        try {
+            vectordb.close();
+        } catch {
+            // Ignore close errors
+        }
+    }
 }
 
 function formatSearchResults(query: string, environment: string, results: any[]): string {
