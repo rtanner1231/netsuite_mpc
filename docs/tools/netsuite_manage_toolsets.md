@@ -10,16 +10,16 @@ By default, a profile starts with only the `table_discovery` and `data_operation
 
 ### When to Use It
 - **Unlocking specific tools on-demand (Recommended for 1–2 tools):** Pass `action: "activate"` and `tools: ["netsuite_view_file"]` (or `["netsuite_rebuild_vector_database"]`) to expose just the required tool(s) while keeping context lean.
-- **Unlocking an entire category workflow:** Pass `action: "activate"` and `categories: ["templates"]` (or `["report_creation"]`, `["script_management"]`, `["custom_objects"]`, `["translations"]`, `["sdf_file_deployment"]`, `["script_execution"]`) when working across multiple tools in a domain.
+- **Unlocking an entire category workflow:** Pass `action: "activate"` and `categories: ["templates"]` (or `["report_creation"]`, `["script_management"]`, `["custom_objects"]`, `["workflows"]`, `["translations"]`, `["sdf_file_deployment"]`, `["script_execution"]`) when working across multiple tools in a domain.
 - **Deactivating or resetting session tools:** Pass `action: "deactivate"` to hide tools/categories you no longer need in the conversation, or `action: "reset"` to return to the active profile's startup baseline.
-- **Inspecting toolset status:** Pass `action: "list"` to view all 9 categories, their enabled tools, inactive eligible tools, and any tools blocked by profile guardrails.
+- **Inspecting toolset status:** Pass `action: "list"` to view all 10 categories, their enabled tools, inactive eligible tools, and any tools blocked by profile guardrails.
 
 ### Input Parameters
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
 | `action` | `"activate"` \| `"deactivate"` \| `"reset"` \| `"list"` | **Yes** | Operation to perform on the current session's toolsets. |
-| `categories` | `string[]` | No* | Array of category IDs to activate or deactivate: `"table_discovery"`, `"data_operations"`, `"report_creation"`, `"script_execution"`, `"sdf_file_deployment"`, `"script_management"`, `"custom_objects"`, `"translations"`, `"templates"`. |
+| `categories` | `string[]` | No* | Array of category IDs to activate or deactivate: `"table_discovery"`, `"data_operations"`, `"report_creation"`, `"script_execution"`, `"sdf_file_deployment"`, `"script_management"`, `"custom_objects"`, `"translations"`, `"templates"`, `"workflows"`. |
 | `tools` | `string[]` | No* | Array of specific tool IDs (e.g., `["netsuite_view_file", "netsuite_get_script_logs"]`) to activate or deactivate individually. |
 
 *\*When `action` is `"activate"` or `"deactivate"`, at least one item must be provided in `categories` or `tools`.*
@@ -52,7 +52,7 @@ By default, a profile starts with only the `table_discovery` and `data_operation
 1. **Dynamic Schema Description Injection (`buildManageToolsetsDescription`):**
    - Every time the MCP client requests `ListTools` (`src/index.ts`), the server dynamically rebuilds `netsuite_manage_toolsets`'s tool description for the active environment and profile.
    - It partitions all non-blocked categories into **Currently Active Categories** (noting any dormant eligible tools inside them, such as `netsuite_rebuild_vector_database`) and **Inactive Categories Available to Activate** (listing the exact eligible tool names inside each category).
-   - This allows the LLM to know the exact name of every inactive tool and category it can unlock without having all 37 full JSON schemas loaded in context at startup.
+   - This allows the LLM to know the exact name of every inactive tool and category it can unlock without having all 41 full JSON schemas loaded in context at startup.
 
 2. **Profile Guardrail Enforcement (`getToolHardGuardrailReason`):**
    - First checks if `profile.allowDynamicActivation === false`. If disabled, the tool clears any session state and returns an error.
@@ -73,4 +73,4 @@ By default, a profile starts with only the `table_discovery` and `data_operation
      - `sessionActivatedCategories` & `sessionDeactivatedCategories`
      - `sessionActivatedTools` & `sessionDeactivatedTools`
    - Activating a category removes it from `sessionDeactivatedCategories` and adds it to `sessionActivatedCategories` (and vice versa for `deactivate`).
-   - Whenever any change is applied (`activate`, `deactivate`, or `reset`), the tool calls `await server.sendToolListChanged()` so the MCP client refreshes its available tools immediately, and returns a complete status breakdown of all 9 categories.
+   - Whenever any change is applied (`activate`, `deactivate`, or `reset`), the tool calls `await server.sendToolListChanged()` so the MCP client refreshes its available tools immediately, and returns a complete status breakdown of all 10 categories.

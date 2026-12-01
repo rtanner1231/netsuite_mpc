@@ -53,6 +53,9 @@ const extractNodeText = (node: any): string | undefined => {
         if (node["#"] !== undefined && node["#"] !== null) {
             return String(node["#"]);
         }
+        if (node["$"] !== undefined && node["$"] !== null) {
+            return String(node["$"]);
+        }
         return "";
     }
     return undefined;

@@ -1,6 +1,6 @@
 # NetSuite MCP Server (`@rtanner1231/netsuite-dev-mcp`)
 
-The **NetSuite Model Context Protocol (MCP) Server** bridges AI assistants (such as Claude, OpenCode, Codex, and Cursor) with your NetSuite environments. It provides 38 specialized tools for semantic schema discovery, SuiteQL querying, record operations, Saved Search and SuiteAnalytics Dataset creation, SuiteScript execution and log inspection, File Cabinet and SDF deployments, Custom Record/Field/List management, Translation Collections, and live Advanced PDF & Email Template rendering.
+The **NetSuite Model Context Protocol (MCP) Server** bridges AI assistants (such as Claude, OpenCode, Codex, and Cursor) with your NetSuite environments. It provides 41 specialized tools for semantic schema discovery, SuiteQL querying, record operations, Saved Search and SuiteAnalytics Dataset creation, SuiteScript execution and log inspection, File Cabinet and SDF deployments, Custom Record/Field/List management, SuiteFlow Workflows, Translation Collections, and live Advanced PDF & Email Template rendering.
 
 ---
 
@@ -139,7 +139,7 @@ You do not need to manually create configuration files before starting.
 
 - **[NetSuite Backend & Schema Setup Guide](./docs/netsuite-setup.md)** — Beginner-friendly step-by-step instructions for deploying the RESTlet, setting up OAuth 2.0 Browser Sign-In (Admin + User sections), OAuth 2.0 Machine-to-Machine (with in-app `.pem` certificate generation), or OAuth 1.0a TBA, configuring SuiteCloud CLI, and generating the SQLite schema database.
 - **[Settings & Configuration Guide](./docs/settings.md)** — Complete guide to the Settings UI, environments, profiles, destructive/SDF guardrails, dynamic session toolsets, and project build defaults.
-- **[Tools Overview](./docs/tools-overview.md)** — Categorized tables of all 38 MCP tools with descriptions and metadata.
+- **[Tools Overview](./docs/tools-overview.md)** — Categorized tables of all 41 MCP tools with descriptions and metadata.
 
 ---
 
@@ -206,3 +206,8 @@ Click any tool below to view its detailed documentation, parameters, complementa
 - [Read Email Template](./docs/tools/netsuite_read_email_template.md) (`netsuite_read_email_template`)
 - [Upsert Email Template](./docs/tools/netsuite_upsert_email_template.md) (`netsuite_upsert_email_template`)
 - [Render Email Template](./docs/tools/netsuite_render_email_template.md) (`netsuite_render_email_template`)
+
+### 11. Workflows (SuiteFlow)
+- [View Workflow](./docs/tools/netsuite_view_workflow.md) (`netsuite_view_workflow`)
+- [Upsert Workflow](./docs/tools/netsuite_upsert_workflow.md) (`netsuite_upsert_workflow`)
+- [Trigger Workflow](./docs/tools/netsuite_trigger_workflow.md) (`netsuite_trigger_workflow`)

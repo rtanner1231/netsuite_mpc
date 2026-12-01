@@ -37,6 +37,9 @@ import { renderEmailTemplateTool } from "./renderEmailTemplate.js";
 import { deployScriptTool } from "./deployScript.js";
 import { getScriptTool } from "./getScript.js";
 import { searchScriptsTool } from "./searchScripts.js";
+import { viewWorkflowTool } from "./viewWorkflow.js";
+import { upsertWorkflowTool } from "./upsertWorkflow.js";
+import { triggerWorkflowTool } from "./triggerWorkflow.js";
 import { createManageToolsetsTool } from "./manageToolsets.js";
 import { ToolDefinition } from "../types/index.js";
 
@@ -66,6 +69,9 @@ export const toolsRegistry: ToolDefinition[] = [
     upsertCustomRecordTypeTool,
     upsertCustomFieldTool,
     upsertCustomListTool,
+    viewWorkflowTool,
+    upsertWorkflowTool,
+    triggerWorkflowTool,
     listSupportedLocalesTool,
     listTranslationCollectionsTool,
     viewTranslationCollectionTool,

@@ -7,7 +7,7 @@
  * Provides endpoints for executing SuiteQL queries, retrieving script execution logs,
  * dynamically running SuiteScript functions, and inspecting record samples.
  */
-define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/record", "N/render", "N/runtime", "N/search", "N/translation"], (
+define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/record", "N/render", "N/runtime", "N/search", "N/translation", "N/workflow"], (
   config,
   dataset,
   file,
@@ -19,6 +19,7 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
   runtime,
   search,
   translation,
+  workflow,
 ) => {
   // =========================================================================
   // CONSTANTS & ACTION ENUM
@@ -39,6 +40,7 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
     CREATE_SAVED_SEARCH: "CREATE_SAVED_SEARCH",
     VIEW_DATASET: "VIEW_DATASET",
     CREATE_DATASET: "CREATE_DATASET",
+    TRIGGER_WORKFLOW: "TRIGGER_WORKFLOW",
   };
 
   // =========================================================================
@@ -5472,6 +5474,149 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
     }
   }
 
+  /**
+   * Normalizes a workflow identifier (customworkflow_* or numeric ID) for N/workflow calls.
+   *
+   * @param {string|number|null} rawId
+   * @param {string} prefix
+   * @returns {string|number|null}
+   */
+  function normalizeWorkflowComponentId(rawId, prefix) {
+    if (rawId == null) return null;
+    const trimmed = String(rawId).trim();
+    if (!trimmed) return null;
+    if (/^\d+$/.test(trimmed)) {
+      return Number(trimmed);
+    }
+    let id = trimmed;
+    const bracketMatch = id.match(/^\[scriptid=([^\]]+)\]$/i);
+    if (bracketMatch && bracketMatch[1]) {
+      id = bracketMatch[1].trim();
+    }
+    if (id.includes(".")) {
+      const parts = id.split(".").filter(Boolean);
+      id = parts[parts.length - 1];
+    }
+    const lower = id.toLowerCase();
+    const prefixBase = prefix.endsWith("_") ? prefix.slice(0, -1) : prefix;
+    if (lower.startsWith(prefix) || lower.startsWith(prefixBase)) {
+      return lower;
+    }
+    return `${prefix}${lower.replace(/^_+/, "")}`;
+  }
+
+  /**
+   * ACTION: TRIGGER_WORKFLOW
+   * Initiates a new SuiteFlow workflow instance (`workflow.initiate`) or triggers an existing workflow state/action
+   * (`workflow.trigger`) on a target NetSuite record via `N/workflow`.
+   *
+   * @param {Object} request
+   * @param {"initiate"|"trigger"} [request.operation]
+   * @param {string} request.recordType
+   * @param {string|number} request.recordId
+   * @param {string|number} request.workflowId
+   * @param {string|number} [request.stateId]
+   * @param {string|number} [request.actionId]
+   * @param {Object} [request.defaultValues]
+   * @returns {Object}
+   */
+  function handleTriggerWorkflow(request) {
+    const recordType =
+      typeof request.recordType === "string" && request.recordType.trim()
+        ? request.recordType.trim()
+        : "";
+    if (!recordType) {
+      return makeErrorResponse('Missing or invalid "recordType"');
+    }
+
+    const rawRecordId =
+      request.recordId != null && String(request.recordId).trim() !== ""
+        ? String(request.recordId).trim()
+        : "";
+    const recordId = /^\d+$/.test(rawRecordId) ? Number(rawRecordId) : rawRecordId;
+    if (!recordId) {
+      return makeErrorResponse('Missing or invalid "recordId"');
+    }
+
+    const workflowId = normalizeWorkflowComponentId(request.workflowId, "customworkflow_");
+    if (workflowId === null) {
+      return makeErrorResponse('Missing or invalid "workflowId"');
+    }
+
+    const stateId = normalizeWorkflowComponentId(request.stateId, "workflowstate_");
+    const actionId = normalizeWorkflowComponentId(request.actionId, "workflowaction_");
+
+    const rawOp =
+      typeof request.operation === "string" && request.operation.trim()
+        ? request.operation.trim().toLowerCase()
+        : stateId !== null || actionId !== null
+          ? "trigger"
+          : "initiate";
+
+    if (rawOp !== "initiate" && rawOp !== "trigger") {
+      return makeErrorResponse(
+        `Invalid workflow operation "${request.operation}". Expected "initiate" or "trigger".`,
+      );
+    }
+
+    try {
+      const script = runtime.getCurrentScript();
+      const startGovernance = script.getRemainingUsage();
+      const timer = new ExecutionTimer();
+
+      let workflowInstanceId = null;
+
+      if (rawOp === "initiate") {
+        const initOpts = {
+          recordType: recordType,
+          recordId: recordId,
+          workflowId: workflowId,
+        };
+        if (
+          request.defaultValues &&
+          typeof request.defaultValues === "object" &&
+          !Array.isArray(request.defaultValues)
+        ) {
+          initOpts.defaultValues = request.defaultValues;
+        }
+        workflowInstanceId = workflow.initiate(initOpts);
+      } else {
+        const trigOpts = {
+          recordType: recordType,
+          recordId: recordId,
+          workflowId: workflowId,
+        };
+        if (stateId !== null) {
+          trigOpts.stateId = stateId;
+        }
+        if (actionId !== null) {
+          trigOpts.actionId = actionId;
+        }
+        workflowInstanceId = workflow.trigger(trigOpts);
+      }
+
+      const timeElapsedMS = timer.elapsed;
+      const governanceUsed = startGovernance - script.getRemainingUsage();
+
+      return {
+        success: true,
+        operation: rawOp,
+        recordType: recordType,
+        recordId: recordId,
+        workflowId: workflowId,
+        ...(stateId !== null ? { stateId: stateId } : {}),
+        ...(actionId !== null ? { actionId: actionId } : {}),
+        workflowInstanceId: workflowInstanceId != null ? workflowInstanceId : null,
+        timeElapsedMS: timeElapsedMS,
+        governanceUsed: governanceUsed,
+      };
+    } catch (e) {
+      return makeErrorResponse(
+        `Unable to ${rawOp} workflow "${workflowId}" on ${recordType} #${recordId}: ${extractFieldsFromErrorMessage(getErrorMessage(e))}`,
+      );
+    }
+  }
+
   // =========================================================================
   // ACTION DISPATCHER
   // =========================================================================
@@ -5491,6 +5636,7 @@ define(["N/config", "N/dataset", "N/file", "N/format", "N/log", "N/query", "N/re
     [MCP_ACTION.CREATE_SAVED_SEARCH]: handleCreateSavedSearch,
     [MCP_ACTION.VIEW_DATASET]: handleViewDataset,
     [MCP_ACTION.CREATE_DATASET]: handleCreateDataset,
+    [MCP_ACTION.TRIGGER_WORKFLOW]: handleTriggerWorkflow,
   };
 
   /**

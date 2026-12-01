@@ -400,12 +400,13 @@ Add these permissions to the user's role depending on which MCP tool categories 
 | **Script Discovery (`script_management`)** | **Setup** | **SuiteScript** | **View** | `netsuite_get_script`<br>`netsuite_search_scripts` |
 | **Translations (`translations`)** | **Setup** | **Manage Translations** | **View** | `netsuite_list_supported_locales`<br>`netsuite_view_translation_collection` |
 | **Templates (`templates`)** | **Setup**<br>**Documents and Files** | **Advanced PDF/HTML Templates**<br>**Email Templates** | **View**<br>**View** | `netsuite_render_advanced_pdf_template`<br>`netsuite_render_email_template` |
+| **Workflows (`workflows`)** | **Setup** | **Workflow** | **View** *(to query metadata)* / **Full** *(to initiate or trigger)* | `netsuite_view_workflow` *(SuiteQL enrichment)*<br>`netsuite_trigger_workflow` *(also requires permission on the target record)* |
 
 ---
 
 ### Tier 4: SDF & SuiteCloud CLI (`sdfId`) Permissions (For Developers)
 
-Tools with `requiresSdf: true` (`netsuite_upload_file`, `netsuite_compare_files`, `netsuite_deploy_script`, `netsuite_view_custom_object`, `netsuite_upsert_custom_record_type`, `netsuite_upsert_custom_field`, `netsuite_upsert_custom_list`, translation collection creation/updates, and PDF/Email template reads/upserts) execute through the **SuiteCloud CLI** using the environment's **`sdfId`**.
+Tools with `requiresSdf: true` (`netsuite_upload_file`, `netsuite_compare_files`, `netsuite_deploy_script`, `netsuite_view_custom_object`, `netsuite_upsert_custom_record_type`, `netsuite_upsert_custom_field`, `netsuite_upsert_custom_list`, `netsuite_view_workflow`, `netsuite_upsert_workflow`, translation collection creation/updates, and PDF/Email template reads/upserts) execute through the **SuiteCloud CLI** using the environment's **`sdfId`**.
 
 If the `sdfId` (`suitecloud account:setup`) is authenticated with a **non-Administrator** developer role, that role requires:
 
@@ -415,6 +416,7 @@ If the `sdfId` (`suitecloud account:setup`) is authenticated with a **non-Admini
 | **Documents and Files** | **Documents and Files** | **Full** | Uploading and importing File Cabinet files (`netsuite_upload_file`, `netsuite_compare_files`, `netsuite_deploy_script`). |
 | **Setup** | **SuiteScript** | **Full** | Deploying Script records and Script Deployments (`netsuite_deploy_script`, `netsuite_get_script`). |
 | **Setup** | **Custom Record Types**<br>**Custom Lists**<br>**Custom Body / Column / Entity / Item / Event / Record / Other / Item Number Fields** | **Full** | Importing and deploying Custom Record Types, Custom Lists, and standalone Custom Fields via SDF. |
+| **Setup** | **Workflow** | **Full** | Listing, importing, creating, and updating SuiteFlow Workflows (`customworkflow_*`) via SDF (`netsuite_view_workflow`, `netsuite_upsert_workflow`). |
 | **Setup** | **Manage Translations** | **Full** | Listing, importing, creating, and updating Translation Collections (`custcollection_*`). |
 | **Setup**<br>**Documents and Files** | **Advanced PDF/HTML Templates**<br>**Email Templates** | **Full**<br>**Full** | Listing, reading, and deploying Advanced PDF (`custtmpl_*`) and Email (`custemailtmpl_*`) templates via SDF. |
 

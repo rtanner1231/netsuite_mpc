@@ -1,6 +1,6 @@
 # Tools Overview
 
-`@rtanner1231/netsuite-dev-mcp` provides **38 specialized MCP tools** organized across **10 categories**, plus **4 MCP prompts** (`/open-settings`, `/authenticate`, `/list-environments`, and `/switch-environment`).
+`@rtanner1231/netsuite-dev-mcp` provides **41 specialized MCP tools** organized across **11 categories**, plus **4 MCP prompts** (`/open-settings`, `/authenticate`, `/list-environments`, and `/switch-environment`).
 
 Click any **Tool Name** in the tables below to view its dedicated documentation page, input parameters, complementary tool workflows, and technical inner workings.
 
@@ -146,3 +146,15 @@ Every tool is tagged with metadata that determines how it interacts with your ac
 | [Read Email Template](./tools/netsuite_read_email_template.md) | `netsuite_read_email_template` | Downloads and parses an Email Template (`custemailtmpl_*`) and its companion inline HTML / FreeMarker file (`<scriptId>.template.html`) or File Cabinet `<mediaitem>` reference via SDF. | No | **Yes** |
 | [Upsert Email Template](./tools/netsuite_upsert_email_template.md) | `netsuite_upsert_email_template` | Creates or updates an Email Template (`custemailtmpl_*`) and its companion `<scriptId>.template.html` file or File Cabinet `<mediaitem>` reference in NetSuite via SDF. | **Yes** | **Yes** |
 | [Render Email Template](./tools/netsuite_render_email_template.md) | `netsuite_render_email_template` | Live-renders a deployed Email Template (`custemailtmpl_*`) via `N/render.mergeEmail` with bound transaction, entity, recipient, custom record, or support case records, returning the merged subject, HTML body, and preview file. | No | No |
+
+---
+
+## 11. Workflows (SuiteFlow)
+
+*Category ID: `workflows` — Available on-demand via `netsuite_manage_toolsets` (or enabled at startup in the `admin` preset). Combines SDF `<workflow>` imports/deployments in an isolated temporary SDF project with `N/workflow` execution in the MCP RESTlet.*
+
+| Tool Name | Tool ID | Description | Destructive | Requires SDF |
+| :--- | :--- | :--- | :---: | :---: |
+| [View Workflow](./tools/netsuite_view_workflow.md) | `netsuite_view_workflow` | Downloads and parses a SuiteFlow Workflow (`customworkflow_*`) — including its initiation triggers, workflow custom fields, states, actions, and transitions — into the exact JSON format accepted by `netsuite_upsert_workflow`, or lists/searches workflows when `scriptId` is omitted. | No | **Yes** |
+| [Upsert Workflow](./tools/netsuite_upsert_workflow.md) | `netsuite_upsert_workflow` | Creates or updates a SuiteFlow Workflow (`customworkflow_*`) via SDF, merging header settings, workflow custom fields (`custworkflow_*`), states (`workflowstate_*`), state actions (`workflowaction_*`), and state transitions (`workflowtransition_*`) in-place and resolving `manifest.xml` dependencies. | **Yes** | **Yes** |
+| [Trigger Workflow](./tools/netsuite_trigger_workflow.md) | `netsuite_trigger_workflow` | Initiates a new workflow instance (`workflow.initiate`) or triggers an existing workflow state/action (`workflow.trigger`) on a target NetSuite record via `N/workflow` in the MCP RESTlet. | **Yes** | No |

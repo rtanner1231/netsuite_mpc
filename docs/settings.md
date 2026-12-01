@@ -127,7 +127,7 @@ Each environment in `env.json` represents a specific NetSuite account (e.g., `Pr
 
 ### Tool Categories & Lean Startup Footprint
 
-The server organizes its 33 domain tools into **9 functional categories** (plus 4 environment/toolset management tools):
+The server organizes its 36 domain tools into **10 functional categories** (plus 5 environment/toolset management tools):
 
 | Category ID | Category Title | Tools in Category | Enabled at Startup by Default? |
 | :--- | :--- | :--- | :---: |
@@ -140,9 +140,10 @@ The server organizes its 33 domain tools into **9 functional categories** (plus 
 | `custom_objects` | **Custom Objects (Records, Fields & Lists)** | `netsuite_view_custom_object`, `netsuite_upsert_custom_record_type`, `netsuite_upsert_custom_field`, `netsuite_upsert_custom_list` | No (On-Demand) |
 | `translations` | **Translation Collections** | `netsuite_list_supported_locales`, `netsuite_list_translation_collections`, `netsuite_view_translation_collection`, `netsuite_create_translation_collection`, `netsuite_update_translation_collection` | No (On-Demand) |
 | `templates` | **Templates (Advanced PDF & Email)** | `netsuite_list_templates`, `netsuite_read_advanced_pdf_template`, `netsuite_upsert_advanced_pdf_template`, `netsuite_render_advanced_pdf_template`, `netsuite_read_email_template`, `netsuite_upsert_email_template`, `netsuite_render_email_template` | No (On-Demand) |
+| `workflows` | **Workflows (SuiteFlow)** | `netsuite_view_workflow`, `netsuite_upsert_workflow`, `netsuite_trigger_workflow` | No (On-Demand) |
 
 #### Why Only Two Categories Are Enabled at Startup by Default
-Exposing all 37 detailed tool schemas at once consumes thousands of context tokens on every turn and can reduce tool-selection accuracy on smaller models. By starting with only `table_discovery` and `data_operations` (6 core tools + 4 management tools), daily queries stay fast and lean while specialized categories can be unlocked on-demand in seconds.
+Exposing all 41 detailed tool schemas at once consumes thousands of context tokens on every turn and can reduce tool-selection accuracy on smaller models. By starting with only `table_discovery` and `data_operations` (6 core tools + 5 management tools), daily queries stay fast and lean while specialized categories can be unlocked on-demand in seconds.
 
 ---
 
@@ -175,9 +176,9 @@ When creating or editing a profile in the Settings UI, you can quick-apply any o
 | `core` | **Core (Default)** | `false` | `false` | `true` | `table_discovery`, `data_operations` | `netsuite_rebuild_vector_database` |
 | `readonly` | **Read-Only Analyst** | `true` | `true` | `true` | `table_discovery`, `data_operations` | `netsuite_rebuild_vector_database` |
 | `developer` | **SuiteScript Developer** | `false` | `false` | `true` | `table_discovery`, `data_operations`, `script_execution`, `sdf_file_deployment`, `script_management` | `netsuite_rebuild_vector_database` |
-| `admin` | **Admin & Custom Objects** | `false` | `false` | `true` | `table_discovery`, `data_operations`, `custom_objects`, `script_management` | `netsuite_rebuild_vector_database` |
+| `admin` | **Admin & Custom Objects** | `false` | `false` | `true` | `table_discovery`, `data_operations`, `custom_objects`, `script_management`, `workflows` | `netsuite_rebuild_vector_database` |
 | `templates_localization` | **Templates & Localization** | `false` | `false` | `true` | `table_discovery`, `data_operations`, `templates`, `translations` | `netsuite_rebuild_vector_database`, `netsuite_get_related_tables`, `netsuite_upsert_record` |
-| `all` | **All Tool Categories** | `false` | `false` | `true` | All 9 categories | `netsuite_rebuild_vector_database` |
+| `all` | **All Tool Categories** | `false` | `false` | `true` | All 10 categories | `netsuite_rebuild_vector_database` |
 
 ---
 
@@ -238,7 +239,7 @@ Whenever the MCP server lists tools (`ListTools`) or executes a tool (`CallTool`
 
 ## 4. Global Project & Build Configuration
 
-Tools that work with local SuiteScript files and SDF objects (`netsuite_upload_file`, `netsuite_compare_files`, `netsuite_deploy_script`, `netsuite_get_script`, `netsuite_upsert_custom_record_type`, `netsuite_upsert_custom_field`, `netsuite_upsert_custom_list`, `netsuite_create_translation_collection`, `netsuite_update_translation_collection`, `netsuite_upsert_advanced_pdf_template`, and `netsuite_upsert_email_template`) automatically inspect your local workspace project root (via MCP client `roots/list` or the server's working directory).
+Tools that work with local SuiteScript files and SDF objects (`netsuite_upload_file`, `netsuite_compare_files`, `netsuite_deploy_script`, `netsuite_get_script`, `netsuite_view_custom_object`, `netsuite_upsert_custom_record_type`, `netsuite_upsert_custom_field`, `netsuite_upsert_custom_list`, `netsuite_view_workflow`, `netsuite_upsert_workflow`, `netsuite_create_translation_collection`, `netsuite_update_translation_collection`, `netsuite_upsert_advanced_pdf_template`, and `netsuite_upsert_email_template`) automatically inspect your local workspace project root (via MCP client `roots/list` or the server's working directory).
 
 You can configure global defaults under the `"project"` key in `config.json` (or via the **Global Settings > Project & Build Defaults** section in the Settings UI):
 

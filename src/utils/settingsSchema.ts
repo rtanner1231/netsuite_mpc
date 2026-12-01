@@ -96,6 +96,11 @@ export const TOOL_CATEGORIES: ToolCategorySchema[] = [
         id: "templates",
         title: "Templates (Advanced PDF & Email)",
         description: "List, read, upsert, and live-render Advanced PDF/HTML Templates and Email Templates."
+    },
+    {
+        id: "workflows",
+        title: "Workflows (SuiteFlow)",
+        description: "List, inspect, create, update, and trigger NetSuite SuiteFlow Workflows, states, actions, and transitions."
     }
 ];
 
@@ -139,7 +144,7 @@ export const PROFILE_PRESETS: ProfilePresetSchema[] = [
     {
         id: "admin",
         title: "Admin & Custom Objects",
-        description: "Core data tools plus Custom Record Types, Custom Lists, and Script Management.",
+        description: "Core data tools plus Custom Record Types, Custom Lists, Workflows, and Script Management.",
         disableDestructive: false,
         disableSdf: false,
         allowDynamicActivation: true,
@@ -147,7 +152,8 @@ export const PROFILE_PRESETS: ProfilePresetSchema[] = [
             "table_discovery",
             "data_operations",
             "custom_objects",
-            "script_management"
+            "script_management",
+            "workflows"
         ],
         disabledTools: [...DEFAULT_DISABLED_TOOLS]
     },
@@ -173,7 +179,7 @@ export const PROFILE_PRESETS: ProfilePresetSchema[] = [
     {
         id: "all",
         title: "All Tool Categories",
-        description: "Enables all 9 tool categories at once (not recommended for smaller models or crowded agent contexts).",
+        description: "Enables all 10 tool categories at once (not recommended for smaller models or crowded agent contexts).",
         disableDestructive: false,
         disableSdf: false,
         allowDynamicActivation: true,
@@ -234,7 +240,12 @@ export const TOOL_CATEGORY_BY_NAME: Record<string, string> = {
     netsuite_render_advanced_pdf_template: "templates",
     netsuite_read_email_template: "templates",
     netsuite_upsert_email_template: "templates",
-    netsuite_render_email_template: "templates"
+    netsuite_render_email_template: "templates",
+
+    // 9. Workflows (SuiteFlow)
+    netsuite_view_workflow: "workflows",
+    netsuite_upsert_workflow: "workflows",
+    netsuite_trigger_workflow: "workflows"
 };
 
 export const ENVIRONMENT_CREDENTIAL_FIELDS: FieldSchema[] = [
