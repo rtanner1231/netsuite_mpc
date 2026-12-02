@@ -25,8 +25,8 @@ Unlike SDF (`suitecloud file:import`), which can only import files from specific
 | `filePath` | `string` | No* | File Cabinet path (e.g., `'/SuiteScripts/my_script.js'`, `'/Images/logo.png'`, `'/Templates/E-mail Templates/welcome.html'`), bare file name (`'logo.png'`), or local workspace script path (`'TypeScripts/my_script.ts'`). |
 | `startLine` | `number` | No | *(Text files only)* 1-based starting line number (defaults to `1`). |
 | `endLine` | `number` | No | *(Text files only)* 1-based ending line number, inclusive (defaults to `totalLines`). |
-| `maxChars` | `number` | No | *(Text files only)* Maximum characters to return inline (default: `100000`). If exceeded, inline `content` is truncated and the full file is written to `previewFilePath`. |
-| `savePreviewFile` | `boolean` | No | Force saving a local copy of a text file to `previewFilePath`. (Images, PDFs, binaries, and truncated text files are always saved to `previewFilePath`). |
+| `maxChars` | `number` | No | *(Text files only)* Maximum characters to return inline (default: `40000`). A clean local copy of the full file is always saved to `previewFilePath`. |
+| `savePreviewFile` | `boolean` | No | Saves a local copy of a text file to `previewFilePath` (defaults to `true`). |
 
 *\*Either `fileId` or `filePath` must be provided.*
 

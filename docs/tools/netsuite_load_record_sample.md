@@ -19,6 +19,8 @@ If you omit `id`, the tool **automatically searches for and samples the most rec
 | :--- | :--- | :---: | :--- |
 | `record_type` | `string` | **Yes** | The NetSuite `N/record` type ID (e.g., `'salesorder'`, `'invoice'`, `'customer'`, `'vendor'`, `'inventoryitem'`, or a custom record script ID like `'customrecord_...'`). |
 | `id` | `string` | No | Optional internal ID of a specific record to load. If omitted, the tool automatically searches for and loads the most recently created record of `record_type`. |
+| `maxSublistLines` | `number` | No | Maximum number of lines to return inline per sublist (defaults to `5`). When a sublist has more lines, `metadata.sublistLineCounts` and `metadata.truncatedSublists` report the total line counts and the complete untruncated record JSON is saved to `metadata.fullRecordFilePath`. |
+| `includeSystemSublists` | `boolean` | No | If `true`, also includes noisy system/audit sublists (`systemnotes`, `activeworkflows`, `workflowhistory`, `messages`, `usernotes`, etc.) in `recordData.sublists`. Defaults to `false`. |
 
 ---
 

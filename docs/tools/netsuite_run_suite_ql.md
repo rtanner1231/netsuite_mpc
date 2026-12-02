@@ -16,6 +16,8 @@
 | Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
 | `query` | `string` | **Yes** | The SuiteQL query string to execute (e.g., `"SELECT TOP 10 id, tranid, trandate, BUILTIN.DF(entity) AS customer_name, foreigntotal FROM transaction WHERE type = 'SalesOrd' ORDER BY id DESC"`). |
+| `limit` | `number` | No | Maximum number of result rows to return inline (defaults to `200`, max `5000`). If the query returns more rows than `limit` (or exceeds the inline character budget), all rows are automatically saved to `resultsFilePath` on disk. |
+| `offset` | `number` | No | 0-based starting row index for paging through inline results (defaults to `0`). |
 
 ---
 

@@ -17,7 +17,9 @@
 | :--- | :--- | :---: | :--- |
 | `scriptId` | `string` | No* | Custom script ID (e.g., `'customscript_my_ue'`, `'custevsub_my_sub'`) or numeric internal ID. Mutually exclusive with `scriptFileName` (unless `runFunctionLogs: true`). |
 | `scriptFileName` | `string` | No* | Script file name or path (e.g., `'ue_salesorder.js'` or `'src/TypeScripts/ue_salesorder.ts'`). Mutually exclusive with `scriptId` (unless `runFunctionLogs: true`). |
-| `runFunctionLogs` | `boolean` | No* | If `true`, retrieves the last 500 execution logs from the MCP Services RESTlet deployment (`config.scriptId` and `config.deploymentId`) generated during `netsuite_run_function` executions. |
+| `runFunctionLogs` | `boolean` | No* | If `true`, retrieves execution logs from the MCP Services RESTlet deployment (`config.scriptId` and `config.deploymentId`) generated during `netsuite_run_function` executions. |
+| `limit` | `number` | No | Maximum number of most recent logs to return inline (defaults to `50`, max `500`). If more logs exist, all matching logs are automatically saved to `logsFilePath` on disk. |
+| `logType` | `"ERROR"` \| `"AUDIT"` \| `"DEBUG"` \| `"SYSTEM"` \| `"EMERGENCY"` | No | Optional filter by NetSuite log level (case-insensitive). |
 
 *\*Provide either `scriptId`, `scriptFileName`, or `runFunctionLogs: true`.*
 

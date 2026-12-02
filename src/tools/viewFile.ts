@@ -16,7 +16,7 @@ type ViewFileArgs = {
     savePreviewFile?: boolean;
 };
 
-const DEFAULT_MAX_CHARS = 100_000;
+const DEFAULT_MAX_CHARS = 40_000;
 
 const RASTER_IMAGE_MIME_BY_EXT: Record<string, string> = {
     ".png": "image/png",
@@ -257,12 +257,12 @@ export const viewFileTool: ToolDefinition = {
             maxChars: {
                 type: "number",
                 description:
-                    "Optional maximum number of characters to return inline for text files (defaults to 100000). If a text file exceeds this limit, it is truncated and the full file is automatically saved to 'previewFilePath'."
+                    "Optional maximum number of characters to return inline for text files (defaults to 40000). A clean local copy of the full file is always saved to 'previewFilePath'."
             },
             savePreviewFile: {
                 type: "boolean",
                 description:
-                    "Optional flag to force saving a local copy of the file in the auto-cleaned preview directory ('previewFilePath'). Binary files (PDFs, images, etc.) and truncated text files are always saved to 'previewFilePath'."
+                    "Optional flag (defaults to true). Saves a local copy of the file in the auto-cleaned preview directory ('previewFilePath')."
             }
         }
     },
@@ -366,7 +366,7 @@ export const viewFileTool: ToolDefinition = {
                     : slicedText;
 
                 let previewFilePath: string | undefined;
-                if (args?.savePreviewFile || isTruncated) {
+                if (args?.savePreviewFile !== false || isTruncated) {
                     previewFilePath = await writeManagedTemplatePreviewFile(
                         previewBaseName,
                         fullText
