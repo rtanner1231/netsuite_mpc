@@ -8,7 +8,12 @@ import { ToolDefinition } from "../types/index.js";
 import { getProjectRoot } from "../utils/mcp.js";
 import { getProjectConfig, getSdfSrcDir } from "../utils/project.js";
 import { withTempSdfProject } from "../utils/tempSdfProject.js";
-import { downloadSdfObjectInTempProject, findExistingObjectFile } from "../utils/objects.js";
+import { formatCliErrorOutput } from "../utils/deploy.js";
+import {
+    SdfObjectNotFoundError,
+    downloadSdfObjectInTempProject,
+    findExistingObjectFile
+} from "../utils/objects.js";
 import {
     CUSTOM_FIELD_CATEGORIES,
     CUSTOM_FIELD_CATEGORY_SPECS,
@@ -622,6 +627,7 @@ export const viewCustomObjectTool: ToolDefinition = {
                         let xmlContent: string | null = null;
                         let source: "netsuite_sdf" | "local_sdf_only" = "netsuite_sdf";
                         let importError: string | undefined;
+                        let notFoundOnly = false;
 
                         try {
                             const downloadedPath = await downloadSdfObjectInTempProject(
@@ -633,8 +639,9 @@ export const viewCustomObjectTool: ToolDefinition = {
                                 xmlContent = await fs.readFile(downloadedPath, "utf-8");
                             }
                         } catch (err: any) {
-                            importError = err?.stdout || err?.stderr || err?.message || String(err);
-                            if (sdfType !== "ALL") {
+                            importError = formatCliErrorOutput(err);
+                            notFoundOnly = err instanceof SdfObjectNotFoundError;
+                            if (notFoundOnly && sdfType !== "ALL") {
                                 try {
                                     const fallbackPath = await downloadSdfObjectInTempProject(
                                         tempProject,
@@ -644,9 +651,13 @@ export const viewCustomObjectTool: ToolDefinition = {
                                     if (await fileExists(fallbackPath)) {
                                         xmlContent = await fs.readFile(fallbackPath, "utf-8");
                                         importError = undefined;
+                                        notFoundOnly = false;
                                     }
-                                } catch {
-                                    // Keep original importError
+                                } catch (fallbackErr: any) {
+                                    notFoundOnly = fallbackErr instanceof SdfObjectNotFoundError;
+                                    if (!notFoundOnly) {
+                                        importError = formatCliErrorOutput(fallbackErr);
+                                    }
                                 }
                             }
                         }
@@ -657,9 +668,13 @@ export const viewCustomObjectTool: ToolDefinition = {
                         }
 
                         if (!xmlContent) {
-                            const customRecordFieldHint = scriptId.startsWith("custrecord_")
-                                ? " Note: If this 'custrecord_*' field belongs to a Custom Record Type ('customrecord_*') rather than a standalone Other Record Field (<othercustomfield>), pass the parent 'customrecord_*' scriptId to netsuite_view_custom_object instead."
-                                : "";
+                            const customRecordFieldHint =
+                                notFoundOnly && scriptId.startsWith("custrecord_")
+                                    ? " Note: If this 'custrecord_*' field belongs to a Custom Record Type ('customrecord_*') rather than a standalone Other Record Field (<othercustomfield>), pass the parent 'customrecord_*' scriptId to netsuite_view_custom_object instead."
+                                    : "";
+                            const errorMessage = notFoundOnly
+                                ? `Custom object '${scriptId}' was not found in the active NetSuite environment via SDF or in the local project.${customRecordFieldHint}`
+                                : `Failed to import custom object '${scriptId}' via SDF (NetSuite could not be queried).`;
                             return {
                                 content: [
                                     {
@@ -670,7 +685,7 @@ export const viewCustomObjectTool: ToolDefinition = {
                                                 scriptId,
                                                 foundInNetsuite: false,
                                                 foundLocally: false,
-                                                errorMessage: `Custom object '${scriptId}' was not found in the active NetSuite environment via SDF or in the local project.${customRecordFieldHint}`,
+                                                errorMessage,
                                                 ...(importError ? { sdfDetails: importError.trim() } : {})
                                             },
                                             null,
@@ -732,10 +747,18 @@ export const viewCustomObjectTool: ToolDefinition = {
                 },
                 async (tempProject) => {
                     const typesArg = sdfTypesToList.join(" ");
-                    const { stdout } = await execAsync(
-                        `suitecloud object:list --type ${typesArg}`,
-                        { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
-                    );
+                    let stdout = "";
+                    try {
+                        const result = await execAsync(
+                            `suitecloud object:list --type ${typesArg}`,
+                            { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
+                        );
+                        stdout = result.stdout;
+                    } catch (err: any) {
+                        throw new Error(
+                            `Failed to list custom objects (types: ${typesArg}) via SDF.\nSuiteCloud CLI output: ${formatCliErrorOutput(err)}`
+                        );
+                    }
 
                     const objectsByType: Record<string, string[]> = {};
                     const allMatched: { type: string; scriptId: string }[] = [];

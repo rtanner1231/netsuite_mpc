@@ -4,7 +4,8 @@ import util from "util";
 import { exec } from "child_process";
 import { create } from "xmlbuilder2";
 import { callNetsuiteRestlet } from "./api.js";
-import { findExistingObjectFile } from "./objects.js";
+import { formatCliErrorOutput, formatCliOutput } from "./deploy.js";
+import { findExistingObjectFile, isSdfObjectNotFoundOutput } from "./objects.js";
 import {
     getProjectConfig,
     getSdfSrcDir,
@@ -467,6 +468,8 @@ export const findRemoteScriptsForFileCabinetPath = async (
 /**
  * Attempts to import an existing script object XML from NetSuite into `tempProject`.
  * If `knownRootElement` is provided, tries that type first; otherwise tries `ALL`.
+ * Returns `null` only when the CLI output indicates the script does not exist;
+ * other CLI/context/auth/network errors throw an `Error` with combined CLI output.
  */
 export const tryImportScriptInTempProject = async (
     tempProject: TempSdfProject,
@@ -474,27 +477,44 @@ export const tryImportScriptInTempProject = async (
     knownRootElement?: SdfScriptRootElement
 ): Promise<ParsedScriptXml | null> => {
     const sdfType = knownRootElement || "ALL";
-    const command = `suitecloud object:import --type ${sdfType} --scriptid ${scriptId} --destinationfolder /Objects`;
-    try {
-        await execAsync(command, { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER });
-    } catch {
+    const xmlPath = tempProject.getLocalObjectPath(scriptId);
+    const attemptImport = async (type: string): Promise<string> => {
+        try {
+            const { stdout, stderr } = await execAsync(
+                `suitecloud object:import --type ${type} --scriptid ${scriptId} --destinationfolder /Objects`,
+                { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
+            );
+            return formatCliOutput(stdout, stderr);
+        } catch (err: any) {
+            return formatCliErrorOutput(err);
+        }
+    };
+
+    let output = await attemptImport(sdfType);
+    if (!(await fileExists(xmlPath))) {
+        if (!isSdfObjectNotFoundOutput(output)) {
+            throw new Error(
+                `Failed to import script '${scriptId}' (type: '${sdfType}') via SuiteCloud CLI.${
+                    output ? `\nSuiteCloud CLI output: ${output}` : ""
+                }`
+            );
+        }
+
         if (sdfType !== "ALL") {
-            try {
-                await execAsync(
-                    `suitecloud object:import --type ALL --scriptid ${scriptId} --destinationfolder /Objects`,
-                    { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
-                );
-            } catch {
+            output = await attemptImport("ALL");
+            if (!(await fileExists(xmlPath))) {
+                if (!isSdfObjectNotFoundOutput(output)) {
+                    throw new Error(
+                        `Failed to import script '${scriptId}' (type: 'ALL') via SuiteCloud CLI.${
+                            output ? `\nSuiteCloud CLI output: ${output}` : ""
+                        }`
+                    );
+                }
                 return null;
             }
         } else {
             return null;
         }
-    }
-
-    const xmlPath = tempProject.getLocalObjectPath(scriptId);
-    if (!(await fileExists(xmlPath))) {
-        return null;
     }
 
     const xmlContent = await fs.readFile(xmlPath, "utf-8");
@@ -1068,6 +1088,7 @@ export const getScriptData = async (
         const localObjectXml = await findLocalScriptXmlById(objectsDir, sCustomId);
 
         let sdfDefinition: Record<string, any> | undefined;
+        let sdfError: string | undefined;
         if (options.includeSdfXml && sCustomId) {
             try {
                 sdfDefinition = await withTempSdfProject(
@@ -1095,8 +1116,8 @@ export const getScriptData = async (
                         };
                     }
                 );
-            } catch {
-                // Ignore SDF import failure if SDF is unavailable
+            } catch (err: any) {
+                sdfError = formatCliErrorOutput(err);
             }
         }
 
@@ -1180,7 +1201,8 @@ export const getScriptData = async (
                 : { exists: false },
             ...(criteriaSummary.length > 0 ? { criteria: criteriaSummary } : {}),
             deployments,
-            ...(sdfDefinition ? { sdfDefinition } : {})
+            ...(sdfDefinition ? { sdfDefinition } : {}),
+            ...(sdfError ? { sdfError } : {})
         });
     }
 

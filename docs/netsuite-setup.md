@@ -300,7 +300,7 @@ If you prefer traditional NetSuite Token-Based Authentication (`HMAC-SHA256`), f
 
 Tools that upload files, compare local vs. deployed files, or manage SDF XML objects (Scripts, Custom Records, Custom Fields, Custom Lists, Translation Collections, and PDF/Email Templates) execute commands through the **SuiteCloud CLI** inside an isolated temporary SDF project.
 
-1. Ensure **Java JDK 17 or 21** is installed (`java -version`).
+1. Ensure **Node.js 24 LTS** (required for SuiteCloud CLI `4.x`; Node.js 20/22 users can pin `@oracle/suitecloud-cli@3`) and **Java JDK 17 or 21** are installed (`node -v` and `java -version`).
 2. Install the SuiteCloud CLI globally:
    ```bash
    npm install -g @oracle/suitecloud-cli

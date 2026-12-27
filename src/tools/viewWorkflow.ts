@@ -7,7 +7,12 @@ import { ToolDefinition } from "../types/index.js";
 import { getProjectRoot } from "../utils/mcp.js";
 import { getProjectConfig, getSdfSrcDir } from "../utils/project.js";
 import { TempSdfProject, withTempSdfProject } from "../utils/tempSdfProject.js";
-import { downloadSdfObjectInTempProject, findExistingObjectFile } from "../utils/objects.js";
+import { formatCliErrorOutput } from "../utils/deploy.js";
+import {
+    SdfObjectNotFoundError,
+    downloadSdfObjectInTempProject,
+    findExistingObjectFile
+} from "../utils/objects.js";
 import { callNetsuiteRestlet } from "../utils/api.js";
 import {
     WORKFLOW_RELEASE_STATUSES,
@@ -521,6 +526,7 @@ export const viewWorkflowTool: ToolDefinition = {
                         let xmlContent: string | null = null;
                         let source: "netsuite_sdf" | "local_sdf_only" = "netsuite_sdf";
                         let importError: string | undefined;
+                        let notFoundOnly = false;
 
                         try {
                             const downloadedPath = await downloadSdfObjectInTempProject(
@@ -532,19 +538,26 @@ export const viewWorkflowTool: ToolDefinition = {
                                 xmlContent = await fs.readFile(downloadedPath, "utf-8");
                             }
                         } catch (err: any) {
-                            importError = err?.stdout || err?.stderr || err?.message || String(err);
-                            try {
-                                const fallbackPath = await downloadSdfObjectInTempProject(
-                                    tempProject,
-                                    scriptId,
-                                    "ALL"
-                                );
-                                if (await fileExists(fallbackPath)) {
-                                    xmlContent = await fs.readFile(fallbackPath, "utf-8");
-                                    importError = undefined;
+                            importError = formatCliErrorOutput(err);
+                            notFoundOnly = err instanceof SdfObjectNotFoundError;
+                            if (notFoundOnly) {
+                                try {
+                                    const fallbackPath = await downloadSdfObjectInTempProject(
+                                        tempProject,
+                                        scriptId,
+                                        "ALL"
+                                    );
+                                    if (await fileExists(fallbackPath)) {
+                                        xmlContent = await fs.readFile(fallbackPath, "utf-8");
+                                        importError = undefined;
+                                        notFoundOnly = false;
+                                    }
+                                } catch (fallbackErr: any) {
+                                    notFoundOnly = fallbackErr instanceof SdfObjectNotFoundError;
+                                    if (!notFoundOnly) {
+                                        importError = formatCliErrorOutput(fallbackErr);
+                                    }
                                 }
-                            } catch {
-                                // Keep original importError
                             }
                         }
 
@@ -554,6 +567,9 @@ export const viewWorkflowTool: ToolDefinition = {
                         }
 
                         if (!xmlContent) {
+                            const errorMessage = notFoundOnly
+                                ? `Workflow '${scriptId}' was not found in the active NetSuite environment via SDF or in the local project.`
+                                : `Failed to import workflow '${scriptId}' via SDF (NetSuite could not be queried).`;
                             return {
                                 content: [
                                     {
@@ -564,7 +580,7 @@ export const viewWorkflowTool: ToolDefinition = {
                                                 scriptId,
                                                 foundInNetsuite: false,
                                                 foundLocally: false,
-                                                errorMessage: `Workflow '${scriptId}' was not found in the active NetSuite environment via SDF or in the local project.`,
+                                                errorMessage,
                                                 ...(importError ? { sdfDetails: importError.trim() } : {})
                                             },
                                             null,
@@ -639,12 +655,26 @@ export const viewWorkflowTool: ToolDefinition = {
                         execAsync(`suitecloud object:list --type workflow`, {
                             cwd: tempProject.tempDir,
                             maxBuffer: EXEC_MAX_BUFFER
-                        }).catch((err: any) => ({
-                            stdout: "",
-                            error: err?.stdout || err?.stderr || err?.message || String(err)
-                        })),
+                        })
+                            .then((res) => ({ stdout: res.stdout, error: undefined as string | undefined }))
+                            .catch((err: any) => ({
+                                stdout: "",
+                                error: formatCliErrorOutput(err)
+                            })),
                         tryQueryWorkflowMetadataMap(tempProject.sdfId)
                     ]);
+
+                    if (sdfResult.error) {
+                        return {
+                            content: [
+                                {
+                                    type: "text",
+                                    text: `Error listing workflows via SDF.\nSuiteCloud CLI output: ${sdfResult.error}`
+                                }
+                            ],
+                            isError: true
+                        };
+                    }
 
                     const allScriptIds = new Set<string>();
                     if (sdfResult && typeof sdfResult.stdout === "string") {

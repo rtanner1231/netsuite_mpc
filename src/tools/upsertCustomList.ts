@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import { ToolDefinition } from "../types/index.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
+    SdfObjectNotFoundError,
     deployObjectFromTempProject,
     downloadSdfObjectInTempProject,
     getSaveToProjectSchemaProperty
@@ -197,12 +198,16 @@ export const upsertCustomListTool: ToolDefinition = {
                     // 1. Attempt to download the existing custom list from NetSuite
                     let existingFilePath: string | null = null;
                     try {
-                        const downloadedPath = await downloadSdfObjectInTempProject(tempProject, scriptId, "ALL");
+                        const downloadedPath = await downloadSdfObjectInTempProject(tempProject, scriptId, "customlist");
                         if (await fileExists(downloadedPath)) {
                             existingFilePath = downloadedPath;
                         }
-                    } catch {
-                        existingFilePath = null;
+                    } catch (err: any) {
+                        if (err instanceof SdfObjectNotFoundError) {
+                            existingFilePath = null;
+                        } else {
+                            throw err;
+                        }
                     }
 
                     // 2. UPDATE FLOW: list already exists in NetSuite

@@ -3,6 +3,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { ToolDefinition } from "../types/index.js";
 import {
     BatchDeploySdfObjectItem,
+    SdfObjectNotFoundError,
     deployObjectsFromTempProject,
     downloadSdfObjectInTempProject,
     getSaveToProjectSchemaProperty
@@ -13,6 +14,7 @@ import { withTempSdfProject } from "../utils/tempSdfProject.js";
 import { CUSTOM_FIELD_TYPES } from "../utils/customRecords.js";
 import {
     CUSTOM_FIELD_CATEGORIES,
+    CUSTOM_FIELD_CATEGORY_SPECS,
     UpsertCustomFieldInput,
     buildOrMergeCustomFieldXml,
     normalizeCustomFieldCategory,
@@ -235,18 +237,28 @@ export const upsertCustomFieldTool: ToolDefinition = {
                         const { scriptId } = fieldInput;
 
                         // 1. Check if this custom field already exists in NetSuite
+                        // Both transaction_line and item_option share the `custcol_` prefix, so use `ALL` for those two.
+                        const importType =
+                            fieldInput.fieldCategory === "transaction_line" ||
+                            fieldInput.fieldCategory === "item_option"
+                                ? "ALL"
+                                : CUSTOM_FIELD_CATEGORY_SPECS[fieldInput.fieldCategory].rootElement;
                         let existingXmlContent: string | null = null;
                         try {
                             const downloadedPath = await downloadSdfObjectInTempProject(
                                 tempProject,
                                 scriptId,
-                                "ALL"
+                                importType
                             );
                             if (await fileExists(downloadedPath)) {
                                 existingXmlContent = await fs.readFile(downloadedPath, "utf-8");
                             }
-                        } catch {
-                            existingXmlContent = null;
+                        } catch (err: any) {
+                            if (err instanceof SdfObjectNotFoundError) {
+                                existingXmlContent = null;
+                            } else {
+                                throw err;
+                            }
                         }
 
                         // 2. Build new XML or merge into existing XML

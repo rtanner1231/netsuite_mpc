@@ -8,6 +8,99 @@ import { getSdfSrcDir } from "./project.js";
 
 const execAsync = util.promisify(exec);
 const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
+const MIN_DEPLOY_JSON_CLI_VERSION = "4.1.0";
+
+let suiteCloudCliVersionPromise: Promise<string | null> | null = null;
+
+const parseSemver = (version: string): [number, number, number] | null => {
+    const match = version.match(/^(\d+)\.(\d+)\.(\d+)/);
+    if (!match) {
+        return null;
+    }
+    return [Number(match[1]), Number(match[2]), Number(match[3])];
+};
+
+const isVersionAtLeast = (version: string | null, minVersion: string): boolean => {
+    if (!version) {
+        return false;
+    }
+    const current = parseSemver(version);
+    const minimum = parseSemver(minVersion);
+    if (!current || !minimum) {
+        return false;
+    }
+    for (let i = 0; i < 3; i++) {
+        if (current[i] !== minimum[i]) {
+            return current[i] > minimum[i];
+        }
+    }
+    return true;
+};
+
+const combineCliOutput = (...parts: Array<unknown>): string =>
+    parts
+        .map((part) => (typeof part === "string" ? part.trim() : ""))
+        .filter(Boolean)
+        .join("\n");
+
+export const formatCliOutput = (stdout?: string, stderr?: string): string =>
+    combineCliOutput(stdout, stderr);
+
+export const formatCliErrorOutput = (execError: any): string =>
+    combineCliOutput(execError?.stdout, execError?.stderr) ||
+    String(execError?.message || execError || "Unknown SuiteCloud CLI error");
+
+/**
+ * Checks and caches the installed SuiteCloud CLI version in memory for the current session
+ * so `suitecloud --version` is only executed once.
+ */
+export const getSuiteCloudCliVersion = async (): Promise<string | null> => {
+    if (!suiteCloudCliVersionPromise) {
+        suiteCloudCliVersionPromise = (async () => {
+            try {
+                const { stdout, stderr } = await execAsync("suitecloud --version", {
+                    maxBuffer: EXEC_MAX_BUFFER
+                });
+                const combined = formatCliOutput(stdout, stderr);
+                const match = combined.match(/(\d+\.\d+\.\d+)/);
+                return match ? match[1] : null;
+            } catch {
+                return null;
+            }
+        })();
+    }
+
+    return suiteCloudCliVersionPromise;
+};
+
+/**
+ * Returns `true` if the installed SuiteCloud CLI supports `--json` on `project:deploy` (`>= 4.1.0`).
+ */
+export const supportsProjectDeployJson = async (): Promise<boolean> => {
+    const version = await getSuiteCloudCliVersion();
+    return isVersionAtLeast(version, MIN_DEPLOY_JSON_CLI_VERSION);
+};
+
+const executeSdfDeploy = async (
+    cwd: string
+): Promise<{ success: boolean; output: string }> => {
+    const useJson = await supportsProjectDeployJson();
+    const command = useJson
+        ? "suitecloud project:deploy --accountspecificvalues WARNING --json"
+        : "suitecloud project:deploy --accountspecificvalues WARNING";
+
+    try {
+        const { stdout, stderr } = await execAsync(command, {
+            cwd,
+            maxBuffer: EXEC_MAX_BUFFER
+        });
+        const output = formatCliOutput(stdout, stderr);
+        return { success: true, output: `Success!\nOutput:\n${output}` };
+    } catch (execError: any) {
+        const errorOutput = formatCliErrorOutput(execError);
+        return { success: false, output: `Deployment Validation/Execution Failed:\n${errorOutput}` };
+    }
+};
 
 export interface DeployConfig {
     objects?: string[];
@@ -234,20 +327,12 @@ export const restoreDeployXml = async (srcPath: string, originalContent: string 
 
 /**
  * Executes `suitecloud project:deploy` inside the specified SDF project directory.
+ * Uses `--json` automatically when SuiteCloud CLI `>= 4.1.0` is detected.
  */
 export const runSdfDeployInDir = async (
     projectDir: string
 ): Promise<{ success: boolean; output: string }> => {
-    try {
-        const { stdout } = await execAsync(
-            `suitecloud project:deploy --accountspecificvalues WARNING`,
-            { cwd: projectDir, maxBuffer: EXEC_MAX_BUFFER }
-        );
-        return { success: true, output: `Success!\nOutput:\n${stdout}` };
-    } catch (execError: any) {
-        const errorOutput = execError.stdout || execError.stderr || execError.message;
-        return { success: false, output: `Deployment Validation/Execution Failed:\n${errorOutput}` };
-    }
+    return executeSdfDeploy(projectDir);
 };
 
 export const runDeploymentPipeline = async (
@@ -292,16 +377,7 @@ export const runDeploymentPipeline = async (
             await updateManifestXml(srcPath, manifestDependencies);
         }
 
-        try {
-            const { stdout } = await execAsync(
-                `suitecloud project:deploy --accountspecificvalues WARNING`,
-                { cwd: projectRoot, maxBuffer: EXEC_MAX_BUFFER }
-            );
-            return { success: true, output: `Success!\nOutput:\n${stdout}` };
-        } catch (execError: any) {
-            const errorOutput = execError.stdout || execError.stderr || execError.message;
-            return { success: false, output: `Deployment Validation/Execution Failed:\n${errorOutput}` };
-        }
+        return await executeSdfDeploy(projectRoot);
 
     } catch (error: any) {
         return { success: false, output: `Pipeline setup error: ${error.message}` };

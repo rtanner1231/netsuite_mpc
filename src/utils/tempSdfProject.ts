@@ -48,22 +48,26 @@ export interface TempSdfProjectOptions {
 }
 
 export interface TempSdfProject {
-    /** Root path of the temporary SDF project. */
+    /** Root path of the temporary SDF project (contains `project.json` and `suitecloud.config.js`). */
     tempDir: string;
-    /** Path to `<tempDir>/FileCabinet`. */
+    /** Path to `<tempDir>/src` (the `defaultProjectFolder` referenced in `suitecloud.config.js`). */
+    srcDir: string;
+    /** Path to `<tempDir>/src/FileCabinet`. */
     fileCabinetDir: string;
-    /** Path to `<tempDir>/FileCabinet/SuiteScripts`. */
+    /** Path to `<tempDir>/src/FileCabinet/SuiteScripts`. */
     suiteScriptsDir: string;
-    /** Path to `<tempDir>/Objects`. */
+    /** Path to `<tempDir>/src/Objects`. */
     objectsDir: string;
-    /** Path to `<tempDir>/Translations`. */
+    /** Path to `<tempDir>/src/Translations`. */
     translationsDir: string;
-    /** Path to `<tempDir>/manifest.xml`. */
+    /** Path to `<tempDir>/src/manifest.xml`. */
     manifestXmlPath: string;
-    /** Path to `<tempDir>/deploy.xml`. */
+    /** Path to `<tempDir>/src/deploy.xml`. */
     deployXmlPath: string;
     /** Path to `<tempDir>/project.json`. */
     projectJsonPath: string;
+    /** Path to `<tempDir>/suitecloud.config.js`. */
+    suitecloudConfigPath: string;
     /** The active environment name used for this project. */
     environment: string;
     /** The SDF Auth ID configured in `<tempDir>/project.json`. */
@@ -140,13 +144,15 @@ export const createTempSdfProject = async (
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
 
     try {
-        const fileCabinetDir = path.join(tempDir, "FileCabinet");
+        const srcDir = path.join(tempDir, "src");
+        const fileCabinetDir = path.join(srcDir, "FileCabinet");
         const suiteScriptsDir = path.join(fileCabinetDir, "SuiteScripts");
-        const objectsDir = path.join(tempDir, "Objects");
-        const translationsDir = path.join(tempDir, "Translations");
-        const manifestXmlPath = path.join(tempDir, "manifest.xml");
-        const deployXmlPath = path.join(tempDir, "deploy.xml");
+        const objectsDir = path.join(srcDir, "Objects");
+        const translationsDir = path.join(srcDir, "Translations");
+        const manifestXmlPath = path.join(srcDir, "manifest.xml");
+        const deployXmlPath = path.join(srcDir, "deploy.xml");
         const projectJsonPath = path.join(tempDir, "project.json");
+        const suitecloudConfigPath = path.join(tempDir, "suitecloud.config.js");
 
         await Promise.all([
             fs.mkdir(suiteScriptsDir, { recursive: true }),
@@ -154,12 +160,19 @@ export const createTempSdfProject = async (
             fs.mkdir(translationsDir, { recursive: true })
         ]);
 
-        // 1. Write project.json with defaultAuthId
-        await fs.writeFile(
-            projectJsonPath,
-            JSON.stringify({ defaultAuthId: sdfId }, null, 2) + "\n",
-            "utf-8"
-        );
+        // 1. Write project.json and suitecloud.config.js at the temp project root
+        await Promise.all([
+            fs.writeFile(
+                projectJsonPath,
+                JSON.stringify({ defaultAuthId: sdfId }, null, 2) + "\n",
+                "utf-8"
+            ),
+            fs.writeFile(
+                suitecloudConfigPath,
+                `module.exports = {\n\tdefaultProjectFolder: "src",\n\tcommands: {},\n};\n`,
+                "utf-8"
+            )
+        ]);
 
         // 2. Copy manifest.xml from workspace SDF source dir if available, otherwise write minimal manifest.xml
         let manifestWritten = false;
@@ -186,7 +199,7 @@ export const createTempSdfProject = async (
 
         // 3. Apply any additional manifest dependencies
         if (options?.manifestDependencies) {
-            await updateManifestXml(tempDir, options.manifestDependencies);
+            await updateManifestXml(srcDir, options.manifestDependencies);
         }
 
         // 4. Write deploy.xml supporting both files and objects
@@ -194,14 +207,14 @@ export const createTempSdfProject = async (
             files: ["~/FileCabinet/*"],
             objects: ["~/Objects/*"]
         };
-        await writeTemporaryDeployXml(tempDir, initialDeployConfig);
+        await writeTemporaryDeployXml(srcDir, initialDeployConfig);
 
         const setDeployConfig = async (config: DeployConfig): Promise<void> => {
-            await writeTemporaryDeployXml(tempDir, config);
+            await writeTemporaryDeployXml(srcDir, config);
         };
 
         const addManifestDependencies = async (dependencies: ManifestDependencies): Promise<void> => {
-            await updateManifestXml(tempDir, dependencies);
+            await updateManifestXml(srcDir, dependencies);
         };
 
         const getLocalFileCabinetPath = (fileCabinetPath: string): string => {
@@ -238,6 +251,7 @@ export const createTempSdfProject = async (
 
         return {
             tempDir,
+            srcDir,
             fileCabinetDir,
             suiteScriptsDir,
             objectsDir,
@@ -245,6 +259,7 @@ export const createTempSdfProject = async (
             manifestXmlPath,
             deployXmlPath,
             projectJsonPath,
+            suitecloudConfigPath,
             environment,
             sdfId,
             setDeployConfig,

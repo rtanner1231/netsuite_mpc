@@ -10,14 +10,14 @@ The **NetSuite Model Context Protocol (MCP) Server** bridges AI assistants (such
 
 Before running the MCP server, ensure you have the following set up:
 
-1. **Node.js (v20.0.0 or higher):**
-   - Download and install **Node.js 20 LTS or 22 LTS** from [nodejs.org](https://nodejs.org/).
+1. **Node.js (v20.0.0 or higher; v24 LTS recommended for SuiteCloud CLI 4.x):**
+   - Download and install **Node.js 24 LTS** from [nodejs.org](https://nodejs.org/) if you plan to use the latest SuiteCloud CLI (`4.x`). The MCP server itself runs on Node.js `v20.0.0` or higher.
 2. **SuiteCloud CLI (Required for SDF & File Deployment Tools):**
    - Install the official SuiteCloud CLI globally:
      ```bash
      npm install -g @oracle/suitecloud-cli
      ```
-   - *(Note: The SuiteCloud CLI requires **Java JDK 17 or 21** installed on your machine. Once installed, authenticate your NetSuite account using `suitecloud account:setup` to create an Auth ID / `sdfId`.)*
+   - *(Note: SuiteCloud CLI `4.x` requires **Node.js 24 LTS** and **Java JDK 17 or 21** installed on your machine. If you are on Node.js 20 or 22, install `@oracle/suitecloud-cli@3` instead. Once installed, authenticate your NetSuite account using `suitecloud account:setup` to create an Auth ID / `sdfId`.)*
 3. **NetSuite Backend Components ([`rl_mcp_services.js`](./netsuitescripts/rl_mcp_services.js) & [`MCPSchemaLoad.html`](./netsuitescripts/MCPSchemaLoad.html)):**
    - **MCP Services RESTlet ([`netsuitescripts/rl_mcp_services.js`](./netsuitescripts/rl_mcp_services.js)):** Upload and deploy this RESTlet in your NetSuite environment, and configure your choice of **OAuth 2.0 Browser Sign-In (PKCE)**, **OAuth 2.0 Machine-to-Machine (M2M)**, or **OAuth 1.0a Token-Based Authentication (TBA)**.
    - **MCP Schema Loader ([`netsuitescripts/MCPSchemaLoad.html`](./netsuitescripts/MCPSchemaLoad.html)):** Upload and open this utility in your NetSuite File Cabinet to extract your account's native and custom schema into a local SQLite database (`.db`).

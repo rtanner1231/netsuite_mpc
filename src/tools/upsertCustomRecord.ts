@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import { ToolDefinition } from "../types/index.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
+    SdfObjectNotFoundError,
     deployObjectFromTempProject,
     downloadSdfObjectInTempProject,
     getSaveToProjectSchemaProperty
@@ -348,12 +349,16 @@ export const upsertCustomRecordTypeTool: ToolDefinition = {
                     // 1. Attempt to download the existing custom record from NetSuite
                     let existingFilePath: string | null = null;
                     try {
-                        const downloadedPath = await downloadSdfObjectInTempProject(tempProject, scriptId, "ALL");
+                        const downloadedPath = await downloadSdfObjectInTempProject(tempProject, scriptId, "customrecordtype");
                         if (await fileExists(downloadedPath)) {
                             existingFilePath = downloadedPath;
                         }
-                    } catch {
-                        existingFilePath = null;
+                    } catch (err: any) {
+                        if (err instanceof SdfObjectNotFoundError) {
+                            existingFilePath = null;
+                        } else {
+                            throw err;
+                        }
                     }
 
                     // 2. UPDATE FLOW: custom record already exists in NetSuite

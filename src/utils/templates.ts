@@ -6,9 +6,18 @@ import util from "util";
 import { exec } from "child_process";
 import { create } from "xmlbuilder2";
 import { TempSdfProject, withTempSdfProject } from "./tempSdfProject.js";
-import { ManifestDependencies, runSdfDeployInDir } from "./deploy.js";
+import {
+    ManifestDependencies,
+    formatCliErrorOutput,
+    formatCliOutput,
+    runSdfDeployInDir
+} from "./deploy.js";
 import { getProjectConfig, ProjectConfig, resolveEffectiveSaveToProject } from "./project.js";
-import { DeploySdfObjectOptions, syncSdfObjectToMainProject } from "./objects.js";
+import {
+    DeploySdfObjectOptions,
+    isSdfObjectNotFoundOutput,
+    syncSdfObjectToMainProject
+} from "./objects.js";
 
 const execAsync = util.promisify(exec);
 const EXEC_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
@@ -995,10 +1004,18 @@ export const listSdfTemplates = async (
             const seenEmail = new Set<string>();
 
             for (const type of typesToQuery) {
-                const { stdout } = await execAsync(
-                    `suitecloud object:list --type ${type}`,
-                    { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
-                );
+                let stdout = "";
+                try {
+                    const result = await execAsync(
+                        `suitecloud object:list --type ${type}`,
+                        { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
+                    );
+                    stdout = result.stdout;
+                } catch (err: any) {
+                    throw new Error(
+                        `Failed to list SDF objects of type '${type}'.\nSuiteCloud CLI output: ${formatCliErrorOutput(err)}`
+                    );
+                }
 
                 for (const rawLine of stdout.split(/\r?\n/)) {
                     const line = rawLine.trim();
@@ -1050,13 +1067,6 @@ export interface TemplateImportAttemptResult {
     cliOutput?: string;
 }
 
-const isSdfObjectNotFoundOutput = (output: string): boolean => {
-    if (!output) return false;
-    return /does not exist|not found|no objects found|cannot find|invalid script id|there are no objects matching/i.test(
-        output
-    );
-};
-
 /**
  * Attempts to import an existing template (`advancedpdftemplate` or `emailtemplate`)
  * and its companion `.template.xml` or `.template.html` file into `tempProject`,
@@ -1079,12 +1089,9 @@ export const tryImportTemplateWithDetails = async (
                 cwd: tempProject.tempDir,
                 maxBuffer: EXEC_MAX_BUFFER
             });
-            lastCliOutput = [stdout, stderr].filter(Boolean).join("\n").trim();
+            lastCliOutput = formatCliOutput(stdout, stderr);
         } catch (err: any) {
-            lastCliOutput = [err?.stdout, err?.stderr, err?.message]
-                .filter(Boolean)
-                .join("\n")
-                .trim();
+            lastCliOutput = formatCliErrorOutput(err);
         }
 
         if (await fileExists(xmlPath)) {
@@ -1114,13 +1121,16 @@ export const tryImportTemplateWithDetails = async (
 
         // If the object wasn't written and we have another attempt, wait briefly and retry
         if (attempt < maxAttempts) {
+            if (/Invalid SuiteCloud project context/i.test(lastCliOutput)) {
+                break;
+            }
             await sleepMs(900);
         }
     }
 
     return {
         imported: null,
-        notFound: isSdfObjectNotFoundOutput(lastCliOutput) || !lastCliOutput,
+        notFound: isSdfObjectNotFoundOutput(lastCliOutput),
         ...(lastCliOutput ? { cliOutput: lastCliOutput } : {})
     };
 };
@@ -1157,7 +1167,7 @@ export const readAdvancedPdfTemplateFromSdf = async (
             tempDirPrefix: "netsuite-mcp-pdf-read-"
         },
         async (tempProject) => {
-            const { imported, cliOutput } = await tryImportTemplateWithDetails(
+            const { imported, notFound, cliOutput } = await tryImportTemplateWithDetails(
                 tempProject,
                 scriptId,
                 "advancedpdftemplate",
@@ -1166,8 +1176,13 @@ export const readAdvancedPdfTemplateFromSdf = async (
 
             if (!imported) {
                 const detailSuffix = cliOutput ? `\nSuiteCloud CLI output: ${cliOutput}` : "";
+                if (notFound) {
+                    throw new Error(
+                        `Advanced PDF Template '${scriptId}' was not found in the active NetSuite environment.${detailSuffix}`
+                    );
+                }
                 throw new Error(
-                    `Advanced PDF Template '${scriptId}' was not found in the active NetSuite environment (or could not be imported via SDF).${detailSuffix}`
+                    `Failed to import Advanced PDF Template '${scriptId}' via SDF.${detailSuffix}`
                 );
             }
 
@@ -1198,7 +1213,7 @@ export const readEmailTemplateFromSdf = async (
             tempDirPrefix: "netsuite-mcp-email-read-"
         },
         async (tempProject) => {
-            const { imported, cliOutput } = await tryImportTemplateWithDetails(
+            const { imported, notFound, cliOutput } = await tryImportTemplateWithDetails(
                 tempProject,
                 scriptId,
                 "emailtemplate",
@@ -1207,8 +1222,13 @@ export const readEmailTemplateFromSdf = async (
 
             if (!imported) {
                 const detailSuffix = cliOutput ? `\nSuiteCloud CLI output: ${cliOutput}` : "";
+                if (notFound) {
+                    throw new Error(
+                        `Email Template '${scriptId}' was not found in the active NetSuite environment.${detailSuffix}`
+                    );
+                }
                 throw new Error(
-                    `Email Template '${scriptId}' was not found in the active NetSuite environment (or could not be imported via SDF).${detailSuffix}`
+                    `Failed to import Email Template '${scriptId}' via SDF.${detailSuffix}`
                 );
             }
 
@@ -1474,10 +1494,12 @@ export const upsertAdvancedPdfTemplateInSdf = async (
 
                 validateBfoPdfContent(finalPdfContent);
             } else {
-                // If the user didn't pass 'title' (expecting an update) and SDF failed with a non-"not found" error, surface the SDF error
-                if ((input.title === undefined || !input.title.trim()) && !notFound && cliOutput) {
+                // If SDF failed with a non-"not found" error, abort early instead of falling through to create mode
+                if (!notFound) {
                     throw new Error(
-                        `Failed to import existing Advanced PDF Template '${scriptId}' via SDF before updating.\nSuiteCloud CLI output: ${cliOutput}`
+                        `Failed to import existing Advanced PDF Template '${scriptId}' via SDF before upserting.${
+                            cliOutput ? `\nSuiteCloud CLI output: ${cliOutput}` : ""
+                        }`
                     );
                 }
 
@@ -1751,10 +1773,12 @@ export const upsertEmailTemplateInSdf = async (
                     }
                 }
             } else {
-                // If the user didn't pass 'name' (expecting an update) and SDF failed with a non-"not found" error, surface the SDF error
-                if ((input.name === undefined || !input.name.trim()) && !notFound && cliOutput) {
+                // If SDF failed with a non-"not found" error, abort early instead of falling through to create mode
+                if (!notFound) {
                     throw new Error(
-                        `Failed to import existing Email Template '${scriptId}' via SDF before updating.\nSuiteCloud CLI output: ${cliOutput}`
+                        `Failed to import existing Email Template '${scriptId}' via SDF before upserting.${
+                            cliOutput ? `\nSuiteCloud CLI output: ${cliOutput}` : ""
+                        }`
                     );
                 }
 

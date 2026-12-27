@@ -3,6 +3,7 @@ import { create } from "xmlbuilder2";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { ToolDefinition } from "../types/index.js";
 import {
+    SdfObjectNotFoundError,
     deployObjectFromTempProject,
     downloadSdfObjectInTempProject,
     getSaveToProjectSchemaProperty
@@ -543,8 +544,12 @@ export const upsertWorkflowTool: ToolDefinition = {
                         if (await fileExists(downloadedPath)) {
                             existingFilePath = downloadedPath;
                         }
-                    } catch {
-                        existingFilePath = null;
+                    } catch (err: any) {
+                        if (err instanceof SdfObjectNotFoundError) {
+                            existingFilePath = null;
+                        } else {
+                            throw err;
+                        }
                     }
 
                     const isUpdate = Boolean(existingFilePath);

@@ -4,7 +4,7 @@ import util from "util";
 import { exec } from "child_process";
 import { create } from "xmlbuilder2";
 import { TempSdfProject, withTempSdfProject } from "./tempSdfProject.js";
-import { runSdfDeployInDir } from "./deploy.js";
+import { formatCliErrorOutput, runSdfDeployInDir } from "./deploy.js";
 import { getProjectConfig, ProjectConfig, resolveEffectiveSaveToProject } from "./project.js";
 import { DeploySdfObjectOptions, syncSdfObjectToMainProject } from "./objects.js";
 
@@ -113,10 +113,18 @@ export const listSdfTranslationCollections = async (
             tempDirPrefix: "netsuite-mcp-tc-list-"
         },
         async (tempProject) => {
-            const { stdout } = await execAsync(
-                `suitecloud object:list --type translationcollection`,
-                { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
-            );
+            let stdout = "";
+            try {
+                const result = await execAsync(
+                    `suitecloud object:list --type translationcollection`,
+                    { cwd: tempProject.tempDir, maxBuffer: EXEC_MAX_BUFFER }
+                );
+                stdout = result.stdout;
+            } catch (err: any) {
+                throw new Error(
+                    `Failed to list translation collections via SDF.\nSuiteCloud CLI output: ${formatCliErrorOutput(err)}`
+                );
+            }
 
             const scriptIds: string[] = [];
             const seen = new Set<string>();
